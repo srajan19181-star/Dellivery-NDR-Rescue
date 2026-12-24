@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: EVAL_HOOKS, value: "1" }
+      - { key: OPS_PASSWORD, sync: false }
+      - { key: TMS_API_KEY, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: WEBHOOK_SECRET, generateValue: true }

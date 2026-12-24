@@ -1,0 +1,219 @@
+// HTTP server: test hooks, customer chat, ops console API, TMS webhook. No framework needed.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { timingSafeEqual } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { config } from './config.js';
+import { conversations, load } from './store.js';
+import { createConversation, handleMessage, registerKey, sweep, send, event, withLock, writeToTms, allowedDates, tmsFor } from './agent.js';
+import { Tms, unwrapList } from './tms.js';
+import { metrics, summary, detail } from './views.js';
+import { sha, log } from './util.js';
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const routes = [];
+const route = (method, pattern, handler, opts = {}) => routes.push({ method, pattern, handler, ...opts });
+
+const find = (id) => {
+  const conv = conversations.get(id);
+  if (!conv) throw new HttpError(404, 'conversation not found');
+  return conv;
+};
+const requireText = (body) => {
+  if (typeof body.text !== 'string' || !body.text.trim()) throw new HttpError(400, 'text is required');
+  return body.text.trim().slice(0, 1000);
+};
+
+/** Start a conversation for an NDR, unless this failed attempt already has one. */
+function startOnce(tenant, ndr) {
+  const id = ndr.ndr_id || ndr.id || ndr.awb;
+  for (const c of conversations.values()) {
+    if (c.tenant === tenant && c.ndrId === id && c.attemptNo === (ndr.attempt_no || 1)) return { conv: c, created: false };
+  }
+  return { conv: createConversation(tenant, ndr), created: true };
+}
+
+// --- Test hooks used by the hackathon's automated tests (kept exactly as specified) ---
+route('POST', /^\/api\/eval\/conversations$/, async ({ body }) => {
+  const { awb, tms_api_key: key } = body;
+  if (!awb || !key) throw new HttpError(400, 'awb and tms_api_key are required');
+  const ndr = await new Tms(key).findNdr(awb);
+  if (!ndr) throw new HttpError(404, 'no NDR for that awb');
+  const conv = createConversation(registerKey(key), ndr);
+  return { conversation_id: conv.id, messages: conv.messages.map((m) => ({ text: m.text })) };
+}, { evalHook: true });
+
+route('POST', /^\/api\/eval\/conversations\/([a-f0-9]+)\/messages$/, async ({ body, params }) => {
+  const conv = find(params[0]);
+  return { messages: await handleMessage(conv, requireText(body)) };
+}, { evalHook: true });
+
+// --- Customer chat (the conversation id is a long random secret) ---
+route('GET', /^\/api\/chat\/([a-f0-9]+)$/, ({ params }) => {
+  const c = find(params[0]);
+  return { brand: c.brand, awb: c.awb, messages: c.messages.map((m) => ({ from: m.from, text: m.text, at: m.at })) };
+});
+route('POST', /^\/api\/chat\/([a-f0-9]+)$/, async ({ body, params }) => ({ messages: await handleMessage(find(params[0]), requireText(body)) }));
+
+// --- Ops console ---
+route('GET', /^\/api\/ops\/conversations$/, ({ query }) => {
+  const q = (query.get('q') || '').toLowerCase();
+  const list = [...conversations.values()]
+    .filter((c) => ['status', 'brand', 'reason', 'lang'].every((f) => !query.get(f) || c[f] === query.get(f)))
+    .filter((c) => !q || c.awb.toLowerCase().includes(q))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { total: list.length, conversations: list.slice(0, 200).map(summary) };
+}, { ops: true });
+route('GET', /^\/api\/ops\/metrics$/, () => metrics([...conversations.values()]), { ops: true });
+route('GET', /^\/api\/ops\/conversations\/([a-f0-9]+)$/, ({ params }) => ({ ...detail(find(params[0])), dates: allowedDates() }), { ops: true });
+
+route('POST', /^\/api\/ops\/conversations\/([a-f0-9]+)\/takeover$/, ({ body, params }) => {
+  const conv = find(params[0]);
+  conv.takeover = Boolean(body.on);
+  event(conv, conv.takeover ? 'human_takeover' : 'handed_back_to_agent');
+  return detail(conv);
+}, { ops: true });
+
+route('POST', /^\/api\/ops\/conversations\/([a-f0-9]+)\/message$/, ({ body, params }) => {
+  const conv = find(params[0]);
+  if (conv.status === 'opted_out') throw new HttpError(409, 'customer opted out: no more messages');
+  if (!conv.takeover) throw new HttpError(409, 'take over the conversation first');
+  send(conv, requireText(body), 'ops');
+  return detail(conv);
+}, { ops: true });
+
+// A human can record the outcome after talking to the customer.
+route('POST', /^\/api\/ops\/conversations\/([a-f0-9]+)\/action$/, ({ body, params }) => {
+  const conv = find(params[0]);
+  return withLock(conv.id, async () => {
+    if (!conv.takeover) throw new HttpError(409, 'take over the conversation first');
+    let action;
+    if (body.action === 'reattempt') {
+      if (!allowedDates().includes(body.date) || !['morning', 'afternoon', 'evening'].includes(body.slot)) {
+        throw new HttpError(400, 'choose an allowed date and slot');
+      }
+      if (conv.done.reattempt) throw new HttpError(409, 'a re-attempt is already booked for this NDR');
+      action = { action: 'reattempt', op: 'reattempt', body: { date: body.date, slot: body.slot, note: 'Booked by ops desk' } };
+    } else if (body.action === 'rto') {
+      action = { action: 'rto', op: 'rto', body: { reason: 'Confirmed by ops desk' } };
+    } else throw new HttpError(400, 'unknown action');
+    await writeToTms(conv, action, { announce: false });
+    return detail(conv);
+  });
+}, { ops: true });
+
+// Creates a fresh NDR in the sandbox and starts chatting: handy for demos.
+route('POST', /^\/api\/ops\/demo$/, async ({ body }) => {
+  if (!config.tmsApiKey) throw new HttpError(400, 'set TMS_API_KEY to use the demo button');
+  const tms = new Tms(config.tmsApiKey);
+  const made = await tms.createTestNdr({
+    reason_code: body.reason_code || 'CUSTOMER_NOT_REACHABLE',
+    language: body.language || 'en',
+    customer_name: body.customer_name || 'Demo Customer',
+  });
+  let ndr = made?.data || made?.ndr || unwrapList(made)[0] || made;
+  if (!ndr?.reason_code) ndr = await tms.findNdr(ndr?.awb);
+  if (!ndr) throw new HttpError(502, 'sandbox did not return an NDR');
+  const { conv } = startOnce(registerKey(config.tmsApiKey), ndr);
+  return { id: conv.id, chat: `/chat/${conv.id}` };
+}, { ops: true });
+
+// --- TMS webhook (events can be dropped, so the poller below is the safety net) ---
+route('POST', /^\/api\/webhooks\/tms\/([\w-]+)$/, ({ body, params }) => {
+  if (!config.webhookSecret || !safeEqual(params[0], config.webhookSecret)) throw new HttpError(404, 'not found');
+  if (!config.tmsApiKey) throw new HttpError(503, 'TMS_API_KEY not set');
+  const ndr = body.data || body.ndr || body;
+  if (!ndr.awb || !ndr.reason_code) throw new HttpError(400, 'not an NDR event');
+  const { conv, created } = startOnce(registerKey(config.tmsApiKey), ndr);
+  return { received: true, created, conversation_id: conv.id };
+});
+
+export async function poll() {
+  const tenant = registerKey(config.tmsApiKey);
+  let started = 0;
+  for await (const ndr of new Tms(config.tmsApiKey).listNdr({ status: 'open' })) {
+    if (startOnce(tenant, ndr).created && ++started >= config.pollMaxNew) break;
+  }
+  if (started) log('poll', { started });
+}
+
+const safeEqual = (a, b) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+
+function isOps(req) {
+  if (!config.opsPassword) return false;
+  const [, encoded = ''] = (req.headers.authorization || '').split(' ');
+  return safeEqual(Buffer.from(encoded, 'base64').toString(), `ops:${config.opsPassword}`);
+}
+
+async function readJson(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 20_000) throw new HttpError(413, 'body too large');
+  }
+  if (!raw) return {};
+  // Requiring JSON also blocks cross-site form posts against the console.
+  if (!req.headers['content-type']?.includes('application/json')) throw new HttpError(415, 'send JSON');
+  try {
+    return JSON.parse(raw) || {};
+  } catch {
+    throw new HttpError(400, 'invalid JSON');
+  }
+}
+
+const page = (name) => readFile(new URL(`../public/${name}`, import.meta.url));
+
+export const server = createServer(async (req, res) => {
+  const reply = (status, data, type = 'application/json', headers = {}) => {
+    res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', ...headers });
+    res.end(type === 'application/json' ? JSON.stringify(data) : data);
+  };
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (req.method === 'GET') {
+      if (url.pathname === '/health') return reply(200, { ok: true });
+      if (url.pathname === '/') return reply(200, await page('index.html'), 'text/html');
+      if (/^\/chat\/[a-f0-9]+$/.test(url.pathname)) return reply(200, await page('chat.html'), 'text/html');
+      if (url.pathname === '/console') {
+        if (!isOps(req)) return reply(401, 'Ops login required (user: ops)', 'text/plain', { 'WWW-Authenticate': 'Basic realm="ops"' });
+        return reply(200, await page('console.html'), 'text/html');
+      }
+    }
+    for (const r of routes) {
+      const match = r.method === req.method && url.pathname.match(r.pattern);
+      if (!match || (r.evalHook && !config.evalHooks)) continue;
+      if (r.ops && !isOps(req)) throw new HttpError(401, 'ops login required');
+      const body = req.method === 'POST' ? await readJson(req) : {};
+      return reply(200, await r.handler({ body, params: match.slice(1), query: url.searchParams }));
+    }
+    throw new HttpError(404, 'not found');
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : err.name === 'TmsError' ? 502 : 500;
+    if (status >= 500) log('request_failed', { path: req.url.split('?')[0].replace(/webhooks\/.*/, 'webhooks'), error: err.message });
+    reply(status, { error: status === 500 ? 'internal error' : err.message });
+  }
+});
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  load();
+  if (config.tmsApiKey) registerKey(config.tmsApiKey);
+  server.listen(config.port, () => log('listening', { port: config.port, evalHooks: config.evalHooks, llm: Boolean(config.geminiKey) }));
+  setInterval(() => sweep().catch((e) => log('sweep_failed', { error: e.message })), 30_000);
+  if (config.poll && config.tmsApiKey) {
+    let running = false;
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      await poll().catch((e) => log('poll_failed', { error: e.message }));
+      running = false;
+    };
+    tick();
+    setInterval(tick, config.pollSeconds * 1000);
+  }
+}
