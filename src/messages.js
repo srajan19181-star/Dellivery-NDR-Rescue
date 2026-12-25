@@ -9,7 +9,7 @@ const LOCALES = { en: 'en-IN', hinglish: 'en-IN', hi: 'hi-IN', ta: 'ta-IN' };
 
 export const slotName = (lang, slot) => SLOT_NAMES[lang][slot];
 export const dateName = (lang, ymd) =>
-  new Intl.DateTimeFormat(LOCALES[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  new Intl.DateTimeFormat(LOCALES[lang], { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
     .format(new Date(`${ymd}T00:00:00Z`));
 
 const T = {

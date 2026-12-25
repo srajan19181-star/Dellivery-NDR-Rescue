@@ -18,8 +18,8 @@
 <header id="title">Delivery chat</header><div id="log" aria-live="polite"></div>
 <form id="f"><input id="t" placeholder="Type a message" autocomplete="off" aria-label="Message"><button>Send</button></form>
 <div id="call" hidden role="dialog" aria-label="Voice call">
-  <h2 id="callTitle"></h2><div id="caption" aria-live="polite"></div>
-  <button id="answer">Answer</button><button id="talk" hidden>Tap to speak</button><button id="hang" class="red">Decline</button>
+  <h2 id="callTitle"></h2><div id="caption" aria-live="polite"></div><div id="note" role="status"></div>
+  <button id="answer">Answer</button><button id="talk" hidden>Tap to speak</button><button id="replay" hidden>Play again</button><button id="hang" class="red">Decline</button>
 </div>
 <script>
 const api = '/api/chat/' + location.pathname.split('/').pop();
@@ -42,14 +42,40 @@ function updateCallScreen() {
   if (fresh.length) say(fresh.map(m => m.text).join(' '));
 }
 
+const synth = window.speechSynthesis;
+synth?.getVoices(); // Chrome loads its voice list lazily: ask early
+let speaking = []; // keeping a reference stops Chrome discarding speech midway
+
 function say(text) {
   byId('caption').textContent = text + (latest.private ? ' (Please end the call and type your address in the chat.)' : '');
+  byId('note').textContent = '';
   // Addresses are shown on screen only: some browser voices send text to an online service.
-  if (latest.private || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = LOCALE[latest.lang];
-  speechSynthesis.speak(utterance);
+  byId('replay').hidden = latest.private || !synth;
+  if (latest.private || !synth) return;
+  if (synth.speaking || synth.pending) synth.cancel(); // cancelling when idle can swallow the next speech
+  synth.resume();
+  const lang = LOCALE[latest.lang], voices = synth.getVoices();
+  const matches = voices.filter(v => v.lang.replace('_', '-').startsWith(lang.slice(0, 2)));
+  // Most human-sounding first: Edge "Natural" voices, then Google voices, then installed ones.
+  const india = (v) => (v.lang.endsWith('IN') ? 1 : 0);
+  const rank = (v) => (/natural/i.test(v.name) ? 4 : /google/i.test(v.name) ? 2 : 0) + india(v);
+  const voice = matches.sort((a, b) => rank(b) - rank(a))[0];
+  if (voices.length && !voice) byId('note').textContent = 'This device has no voice for this language. Please read the text above.';
+  // Read aloud a cleaner version of what is on screen.
+  const rupees = { en: 'rupees', hinglish: 'rupaye', hi: 'रुपये', ta: 'ரூபாய்' }[latest.lang];
+  const sentences = text.replace(/["“”()]/g, '').replace(/₹\s?(\d+)/g, '$1 ' + rupees)
+    .split(/(?<=[.?!।])\s+/).filter((sentence) => !sentence.includes('STOP'));
+  speaking = sentences.map((sentence) => {
+    const utterance = new SpeechSynthesisUtterance(sentence);
+    utterance.lang = voice?.lang || lang;
+    utterance.rate = 0.95; // slightly slower is easier to follow
+    if (voice) utterance.voice = voice;
+    utterance.onerror = (e) => {
+      if (!['canceled', 'interrupted'].includes(e.error)) byId('note').textContent = 'Sound failed (' + e.error + '). Press Play again.';
+    };
+    return utterance;
+  });
+  speaking.forEach(u => synth.speak(u));
 }
 
 const sendText = (text) => fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
@@ -71,10 +97,12 @@ byId('hang').onclick = async () => {
   window.speechSynthesis?.cancel();
   byId('call').hidden = true;
   byId('answer').hidden = false;
+  byId('replay').hidden = true;
   byId('hang').textContent = 'Decline';
   await callEvent(event);
   refresh();
 };
+byId('replay').onclick = () => say(byId('caption').textContent);
 byId('talk').onclick = () => {
   window.speechSynthesis?.cancel();
   const recognition = new Recognition();
