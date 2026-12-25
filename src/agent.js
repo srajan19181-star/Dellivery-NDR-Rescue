@@ -74,6 +74,7 @@ export function createConversation(tenant, ndr) {
     unclear: 0,
     takeover: false,
     reminded: false,
+    call: null, // voice call: { status: ringing | answered | declined | missed | ended, at }
     llm: { input: 0, output: 0 },
     createdAt: new Date().toISOString(),
     resolvedAt: null,
@@ -351,11 +352,36 @@ export async function writeToTms(conv, { action, op, body }, { announce = true }
   return true;
 }
 
-/** Runs every minute: retry unsaved writes, send the single reminder, then hand to ops. */
+/** Ring the customer's chat page. Returns false if they must not be contacted. */
+export function placeCall(conv) {
+  if (['opted_out', 'closed', 'resolved'].includes(conv.status)) return false;
+  conv.call = { status: 'ringing', at: new Date().toISOString() };
+  event(conv, 'voice_call_placed');
+  return true;
+}
+
+export function updateCall(conv, status) {
+  const allowed = { ringing: ['answered', 'declined'], answered: ['ended'] };
+  if (!allowed[conv.call?.status]?.includes(status)) return false;
+  conv.call.status = status;
+  if (status === 'answered') conv.call.answeredAt = new Date().toISOString();
+  event(conv, `voice_call_${status}`);
+  return true;
+}
+
+/** While an address is being collected, speech services must not hear or read it. */
+export const addressInPlay = (conv) =>
+  Boolean(conv.draft.address) || conv.pending?.action === 'address_update' || (conv.reason === 'ADDRESS_ISSUE' && !conv.done.address_update);
+
+/** Runs every minute: retry unsaved writes, send the single reminder, then hand to ops and ring the customer. */
 export async function sweep(now = Date.now()) {
   for (const conv of conversations.values()) {
     if (!apiKeys.has(conv.tenant)) continue;
     await withLock(conv.id, async () => {
+      if (conv.call?.status === 'ringing' && now - Date.parse(conv.call.at) >= config.remindAfterMin * 60e3) {
+        conv.call.status = 'missed';
+        event(conv, 'voice_call_missed');
+      }
       const unsaved = Object.values(conv.retries);
       if (unsaved.length) {
         for (const write of unsaved) {
@@ -375,6 +401,7 @@ export async function sweep(now = Date.now()) {
         conv.status = 'needs_ops';
         conv.outcome ||= 'no_reply';
         event(conv, 'handed_to_ops', 'no reply after one reminder');
+        if (!conv.call) placeCall(conv);
       }
     }).catch((err) => event(conv, 'sweep_error', err.message));
   }

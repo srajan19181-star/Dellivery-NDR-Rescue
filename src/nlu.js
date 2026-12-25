@@ -15,6 +15,7 @@ export function detectLanguage(text, previous = 'en') {
 }
 
 const OPT_OUT = [
+  /^\W*(स्टॉप|ஸ்டாப்)[\s.।!]*$/, // "stop" as Hindi or Tamil speech recognition writes it
   /^\W*(stop|unsubscribe|opt\s*-?out)\W*$/i,
   /\bstop\b.{0,20}\b(messag|text|send|contact|bhej|msg)/i,
   /\b(do not|don'?t)\s+(message|msg|text|contact|whatsapp)\b/i,

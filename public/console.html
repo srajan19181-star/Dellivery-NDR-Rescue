@@ -62,7 +62,7 @@ async function refresh() {
   const [m, list] = await Promise.all([api('metrics'), api('conversations?' + params)]);
   $('#metrics').replaceChildren(...[
     ['Contacted', m.contacted], ['Replied', m.replied], ['Resolved', m.resolved], ['Rescued %', m.rescuedPct + '%'],
-    ['Needs ops', m.needsOps], ['Opted out', m.optedOut],
+    ['Needs ops', m.needsOps], ['Calls answered', m.callsAnswered + ' / ' + m.callsPlaced], ['Opted out', m.optedOut],
     ['Median min to resolve', m.medianMinutesToResolve ?? '–'], ['₹ per rescue', m.costPerRescueInr ?? '–'],
   ].map(([label, value]) => el('div', { className: 'card' }, el('span', { textContent: label }), el('b', { textContent: value }))));
   $('#rows').replaceChildren(...list.conversations.map(c => el('tr', { className: c.id === selected ? 'sel' : '', onclick: () => { selected = c.id; lastDetail = ''; refresh(); } },
@@ -81,7 +81,9 @@ function render(c) {
     el('p', { className: 'muted', textContent: `${c.customer.name} ${c.customer.phone} · ${c.address.line1 || ''}, ${c.city} ${c.address.pincode || ''} · ₹${c.amount}` }),
     el('div', { className: 'row' },
       el('button', { className: 'primary', textContent: c.takeover ? 'Hand back to agent' : 'Take over', onclick: () => post('takeover', { on: !c.takeover }) }),
-      el('a', { href: c.chat, target: '_blank', textContent: 'Open customer chat' })),
+      el('button', { textContent: 'Voice call', onclick: () => post('call', {}) }),
+      el('a', { href: c.chat, target: '_blank', textContent: 'Open customer chat' }),
+      el('span', { className: 'muted', textContent: c.call ? 'Call: ' + c.call : '' })),
     ...c.messages.map(m => el('div', { className: 'm ' + m.from, textContent: m.text })),
   ];
   if (c.takeover) {

@@ -5,7 +5,7 @@ const RESCUED = ['reattempt', 'address_update', 'prepaid'];
 
 export const summary = (c) => ({
   id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, lang: c.lang, city: c.city,
-  status: c.status, outcome: c.outcome, takeover: c.takeover, createdAt: c.createdAt,
+  status: c.status, outcome: c.outcome, call: c.call?.status || null, takeover: c.takeover, createdAt: c.createdAt,
   lastMessage: c.messages.at(-1)?.text.slice(0, 80) || '',
 });
 
@@ -31,6 +31,8 @@ export function metrics(all) {
   const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : 0);
   return {
     total: all.length,
+    callsPlaced: all.filter((c) => c.call).length,
+    callsAnswered: all.filter((c) => c.call?.answeredAt).length,
     contacted: contacted.length,
     replied: replied.length,
     resolved: resolved.length,

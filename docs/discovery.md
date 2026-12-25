@@ -35,9 +35,9 @@ Preferred language: Hindi 675, unknown 613, English 452, Tamil 260. About half a
 "Rescued" on the console means a re-attempt, address fix or prepaid switch was accepted by the TMS. It is **not** proof of delivery. Real success needs delivery status fed back from the TMS.
 
 ## Scope
-**In:** webhook and polling intake; chat in English, Hinglish, Hindi and Tamil; new slot, address fix, prepaid, RTO; STOP; one reminder; takeover, timeline, metrics; per-brand settings.
+**In:** webhook and polling intake; chat in English, Hinglish, Hindi and Tamil; new slot, address fix, prepaid, RTO; STOP; one reminder; takeover, timeline, metrics; per-brand settings; in-browser voice call after an unanswered reminder.
 
-**Out:** voice calls, the real WhatsApp API, collecting payment (the TMS sends the link), refunds and discounts, courier app changes, role-based logins.
+**Out:** phone network calls (the voice call runs inside the web chat), the real WhatsApp API, collecting payment (the TMS sends the link), refunds and discounts, courier app changes, role-based logins.
 
 ## Decisions and trade-offs
 - **Rules first, Gemini second; replies are fixed templates.** Cheap, testable, cannot invent an offer. Unusual phrasing is understood less well and may go to the desk.

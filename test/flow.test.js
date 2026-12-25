@@ -66,6 +66,22 @@ test('one reminder, then hand over to ops', async () => {
   assert.match(view.customer.phone, /^\*{6}\d{4}$/);
 });
 
+test('an unanswered reminder rings the customer, and the call can be answered once', async () => {
+  const c = await start({});
+  await sweep(Date.now() + 3600e3);
+  await sweep(Date.now() + 7200e3);
+  const chat = () => fetch(`${base}/api/chat/${c.conversation_id}`).then((r) => r.json());
+  assert.equal((await chat()).call, 'ringing');
+  assert.equal((await post(`/api/chat/${c.conversation_id}/call`, { event: 'answered' })).call, 'answered');
+  assert.equal((await post(`/api/chat/${c.conversation_id}/call`, { event: 'answered' })).status, 409);
+});
+
+test('an opted-out customer is never called', async () => {
+  const c = await start({}, ['STOP']);
+  const res = await post(`/api/ops/conversations/${c.conversation_id}/call`, {}, ops);
+  assert.equal(res.status, 409);
+});
+
 test('during takeover the agent is silent', async () => {
   const c = await start({});
   await post(`/api/ops/conversations/${c.conversation_id}/takeover`, { on: true }, ops);

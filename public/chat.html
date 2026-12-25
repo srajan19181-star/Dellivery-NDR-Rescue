@@ -8,18 +8,90 @@
   .customer{background:#dcf8c6;align-self:flex-end}
   form{display:flex;gap:8px;padding:10px;background:#f0f0f0}
   input{flex:1;padding:12px;border:1px solid #ccc;border-radius:22px;font-size:16px;min-width:0}
+  #call{position:fixed;inset:0;background:#0b3d37;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+  #call[hidden]{display:none}
+  #call button{padding:14px 28px;font-size:16px}
+  #caption{max-width:30rem;line-height:1.5;max-height:40vh;overflow:auto}
+  .red{background:#c0392b}
   button{border:0;background:#075e54;color:#fff;border-radius:22px;padding:0 20px;font-size:15px}
 </style>
 <header id="title">Delivery chat</header><div id="log" aria-live="polite"></div>
 <form id="f"><input id="t" placeholder="Type a message" autocomplete="off" aria-label="Message"><button>Send</button></form>
+<div id="call" hidden role="dialog" aria-label="Voice call">
+  <h2 id="callTitle"></h2><div id="caption" aria-live="polite"></div>
+  <button id="answer">Answer</button><button id="talk" hidden>Tap to speak</button><button id="hang" class="red">Decline</button>
+</div>
 <script>
 const api = '/api/chat/' + location.pathname.split('/').pop();
 const logEl = document.getElementById('log');
 let count = -1;
+const LOCALE = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', ta: 'ta-IN' };
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const byId = (id) => document.getElementById(id);
+let latest, inCall = false, spoken = 0;
+
+function updateCallScreen() {
+  if (!inCall) {
+    byId('call').hidden = latest.call !== 'ringing';
+    byId('callTitle').textContent = 'Incoming call: ' + latest.brand + ' delivery';
+    return;
+  }
+  const fresh = latest.messages.slice(spoken).filter(m => m.from !== 'customer');
+  spoken = latest.messages.length;
+  byId('talk').hidden = !Recognition || latest.private;
+  if (fresh.length) say(fresh.map(m => m.text).join(' '));
+}
+
+function say(text) {
+  byId('caption').textContent = text + (latest.private ? ' (Please end the call and type your address in the chat.)' : '');
+  // Addresses are shown on screen only: some browser voices send text to an online service.
+  if (latest.private || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = LOCALE[latest.lang];
+  speechSynthesis.speak(utterance);
+}
+
+const sendText = (text) => fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+const callEvent = (event) => fetch(api + '/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event }) });
+
+byId('answer').onclick = async () => {
+  inCall = true;
+  byId('answer').hidden = true;
+  byId('hang').textContent = 'End call';
+  byId('callTitle').textContent = 'On call with ' + latest.brand;
+  // Read the last thing the assistant asked (speech must start from this tap on phones).
+  spoken = Math.max(0, latest.messages.map(m => m.from !== 'customer').lastIndexOf(true));
+  updateCallScreen();
+  await callEvent('answered');
+};
+byId('hang').onclick = async () => {
+  const event = inCall ? 'ended' : 'declined';
+  inCall = false;
+  window.speechSynthesis?.cancel();
+  byId('call').hidden = true;
+  byId('answer').hidden = false;
+  byId('hang').textContent = 'Decline';
+  await callEvent(event);
+  refresh();
+};
+byId('talk').onclick = () => {
+  window.speechSynthesis?.cancel();
+  const recognition = new Recognition();
+  recognition.lang = LOCALE[latest.lang];
+  byId('talk').textContent = 'Listening...';
+  recognition.onresult = async (e) => { await sendText(e.results[0][0].transcript); refresh(); };
+  recognition.onerror = () => { byId('caption').textContent = 'I could not hear you. Tap to try again, or end the call and type.'; };
+  recognition.onend = () => { byId('talk').textContent = 'Tap to speak'; };
+  recognition.start();
+};
+
 async function refresh() {
   const res = await fetch(api);
   if (!res.ok) { logEl.textContent = 'This chat link is not valid any more.'; return; }
   const data = await res.json();
+  latest = data;
+  updateCallScreen();
   if (data.messages.length === count) return;
   count = data.messages.length;
   document.getElementById('title').textContent = data.brand + ' delivery · ' + data.awb;

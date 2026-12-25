@@ -61,4 +61,6 @@ The supplied TMS key is held in memory only and never logged or written to disk.
 See `.env.example`. Brand tone, languages and allowed actions are in `config/brands.json`.
 
 ## Bonus features
-Hindi and Tamil script replies; pincode serviceability check before any address write.
+- Hindi and Tamil script replies.
+- Pincode serviceability check before any address write.
+- Outbound voice call: if the one reminder gets no reply, the conversation goes to the desk and the customer's chat page rings. It speaks in their language and listens (speech recognition needs a supporting browser such as Chrome). The desk can also ring from the console with **Voice call**. This is a call inside the web chat, not a phone network call, and the page must be open. Addresses are typed, never spoken, so browser speech services do not receive them.
