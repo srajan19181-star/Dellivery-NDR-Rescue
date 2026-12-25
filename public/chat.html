@@ -1,21 +1,51 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Delivery chat</title>
 <style>
-  body{margin:0;font-family:system-ui;background:#e9e2da;display:flex;flex-direction:column;height:100dvh}
-  header{background:#075e54;color:#fff;padding:12px 16px;font-weight:600}
-  #log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-  .m{max-width:80%;padding:8px 12px;border-radius:10px;white-space:pre-wrap;background:#fff;color:#111;align-self:flex-start}
-  .customer{background:#dcf8c6;align-self:flex-end}
-  form{display:flex;gap:8px;padding:10px;background:#f0f0f0}
-  input{flex:1;padding:12px;border:1px solid #ccc;border-radius:22px;font-size:16px;min-width:0}
-  #call{position:fixed;inset:0;background:#0b3d37;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
-  #call[hidden]{display:none}
-  #call button{padding:14px 28px;font-size:16px}
-  #caption{max-width:30rem;line-height:1.5;max-height:40vh;overflow:auto}
-  .red{background:#c0392b}
-  button{border:0;background:#075e54;color:#fff;border-radius:22px;padding:0 20px;font-size:15px}
+:root{--bg:#f6f7fb;--card:#fff;--line:#e6e8f0;--text:#101528;--muted:#667085;--accent:#008069;--accent-soft:#e7f5f1}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer} button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #7fd1bd;outline-offset:1px}
+body{display:flex;flex-direction:column;height:100dvh;align-items:center}
+header,#log,#quick,#f{width:100%;max-width:680px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:16px 18px;font-weight:600}
+#log{flex:1;overflow-y:auto;padding:18px 14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:82%;align-self:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 14px;line-height:1.5;white-space:pre-wrap}
+.m.customer{align-self:flex-end;background:var(--accent);border-color:var(--accent);color:#fff;border-radius:16px 16px 4px 16px}
+.m.ops{background:var(--accent-soft);border-color:#b7dcd2}
+.m time{display:block;text-align:right;font-size:11px;opacity:.65;margin-top:3px}
+.typing{color:var(--muted);font-style:italic;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.4}}
+#quick{display:flex;gap:8px;overflow-x:auto;padding:4px 14px}
+#quick button{flex:none;background:#fff;color:var(--accent);border:1px solid #b7dcd2;border-radius:99px;padding:8px 15px;font-size:14px}
+#f{display:flex;gap:8px;padding:10px 14px 16px}
+input{flex:1;min-width:0;padding:13px 18px;border:1px solid #d0d5dd;border-radius:99px;font-size:16px;background:#fff}
+#f button{border:0;background:var(--accent);color:#fff;border-radius:99px;padding:0 24px;font-weight:600}
+#call{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+#call[hidden]{display:none}
+#call button{padding:13px 30px;font-size:16px;border-radius:99px;border:0;background:var(--accent);color:#fff;font-weight:600}
+#call button.red{background:#d92d20}
+#call button[hidden]{display:none}
+#caption{max-width:32rem;line-height:1.6;max-height:40vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+#note{color:#b54708;font-size:14px}
+@media(prefers-reduced-motion:reduce){.typing{animation:none}}
+/* WhatsApp-style channel, as the brief asks */
+body{background:#d9d2c9}
+header{background:#075e54;border:0;color:#fff}
+#log,#quick,#f{background:#efeae2}
+.m{border:0;border-radius:8px 8px 8px 2px;box-shadow:0 1px 1px #0000001f;color:#111b21}
+.m.customer{background:#d9fdd3;color:#111b21;border-radius:8px 8px 2px 8px}
+.m.ops{background:#e7f3ff}
+#quick button{color:#008069;border-color:#b7dcd2}
+#f button{background:#008069}
+#call{background:#0b3d37;color:#fff}
+#call button{background:#008069}
+#caption{background:#ffffff14;border-color:#ffffff2b}
+#note{color:#ffd58a}
 </style>
 <header id="title">Delivery chat</header><div id="log" aria-live="polite"></div>
+<div id="quick" aria-label="Quick replies"></div>
 <form id="f"><input id="t" placeholder="Type a message" autocomplete="off" aria-label="Message"><button>Send</button></form>
 <div id="call" hidden role="dialog" aria-label="Voice call">
   <h2 id="callTitle"></h2><div id="caption" aria-live="polite"></div><div id="note" role="status"></div>
@@ -24,7 +54,41 @@
 <script>
 const api = '/api/chat/' + location.pathname.split('/').pop();
 const logEl = document.getElementById('log');
-let count = -1;
+let shown = '', sending = false;
+
+// Buttons use words the agent understands in each language.
+const QUICK = {
+  en: { yes: 'Yes', no: 'No', 1: 'Tomorrow evening', 2: 'Day after tomorrow morning' },
+  hinglish: { yes: 'Haan', no: 'Nahi', 1: 'Kal shaam', 2: 'Parso subah' },
+  hi: { yes: 'हाँ', no: 'नहीं', 1: 'कल शाम', 2: 'परसों सुबह' },
+  ta: { yes: 'ஆம்', no: 'இல்லை', 1: 'நாளை மாலை', 2: 'நாளை மறுநாள் காலை' },
+};
+function quickReplies(data) {
+  const words = QUICK[data.lang];
+  let options = [];
+  if (data.status === 'confirm') options = [words.yes, words.no, 'STOP'];
+  else if (data.status === 'open') {
+    // An address has to be typed, so no day buttons while collecting one.
+    options = data.private || data.reason === 'ADDRESS_ISSUE' ? ['STOP'] : [...data.days.map(n => words[n]), 'STOP'];
+  }
+  document.getElementById('quick').replaceChildren(...options.map(text => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.disabled = sending;
+    b.onclick = () => submit(text);
+    return b;
+  }));
+}
+function bubble(className, text, at) {
+  const d = document.createElement('div');
+  d.className = 'm ' + className;
+  d.textContent = text;
+  if (at) {
+    const time = document.createElement('time');
+    time.textContent = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    d.append(time);
+  }
+  return d;
+}
 const LOCALE = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', ta: 'ta-IN' };
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const byId = (id) => document.getElementById(id);
@@ -120,22 +184,34 @@ async function refresh() {
   const data = await res.json();
   latest = data;
   updateCallScreen();
-  if (data.messages.length === count) return;
-  count = data.messages.length;
+  const signature = [data.messages.length, data.status, data.lang, sending].join();
+  if (signature === shown) return;
+  shown = signature;
   document.getElementById('title').textContent = data.brand + ' delivery · ' + data.awb;
-  logEl.replaceChildren(...data.messages.map(m => {
-    const d = document.createElement('div'); d.className = 'm ' + m.from; d.textContent = m.text; return d;
-  }));
+  logEl.replaceChildren(...data.messages.map(m => bubble(m.from, m.text, m.at)));
+  if (sending) logEl.append(bubble('typing', 'typing…'));
   logEl.scrollTop = logEl.scrollHeight;
+  quickReplies(data);
 }
-document.getElementById('f').onsubmit = async (e) => {
+async function submit(text) {
+  if (sending || !text) return;
+  sending = true;
+  const request = fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+  setTimeout(refresh, 250);
+  try {
+    if (!(await request).ok) alert('Message not sent. Please try again.');
+  } catch {
+    alert('No connection. Please try again.');
+  }
+  sending = false;
+  refresh();
+}
+document.getElementById('f').onsubmit = (e) => {
   e.preventDefault();
+  if (sending) return;
   const input = document.getElementById('t'), text = input.value.trim();
-  if (!text) return;
   input.value = '';
-  const sending = fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-  setTimeout(refresh, 300);
-  await sending; refresh();
+  submit(text);
 };
 refresh(); setInterval(refresh, 3000);
 </script>

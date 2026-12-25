@@ -1,51 +1,91 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NDR ops console</title>
 <style>
-  :root{--line:#d9dde3;--muted:#667085;--brand:#0b5d53}
-  *{box-sizing:border-box} body{margin:0;font-family:system-ui;font-size:14px;color:#111;background:#f7f8fa}
-  header{background:var(--brand);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-  header h1{font-size:16px;margin:0;flex:1}
-  #metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:12px 16px}
-  .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-  .card b{display:block;font-size:22px}.card span{color:var(--muted);font-size:12px}
-  .filters{display:flex;gap:8px;padding:0 16px 8px;flex-wrap:wrap}
-  select,input,button{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
-  button{cursor:pointer} button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
-  main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;padding:0 16px 16px}
-  @media(max-width:850px){main{grid-template-columns:minmax(0,1fr)}}
-  .panel{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:70vh}
-  table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
-  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:#fff}
-  tbody tr{cursor:pointer} tbody tr:hover,tr.sel{background:#eef6f4}
-  .badge{padding:2px 8px;border-radius:10px;background:#eee;font-size:12px;white-space:nowrap}
-  .resolved{background:#d8f3dc}.needs_ops{background:#ffe0b2}.opted_out,.closed{background:#f8d7da}.pending_write,.confirm{background:#fff3bf}
-  #detail{padding:12px}
-  .m{margin:6px 0;padding:6px 10px;border-radius:8px;background:#f0f0f0;white-space:pre-wrap;max-width:85%}
-  .m.customer{background:#dcf8c6;margin-left:auto}.m.ops{background:#dbeafe}
-  .row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.muted{color:var(--muted)}
-  li{margin:2px 0}
+:root{--bg:#f6f7fb;--card:#fff;--line:#e6e8f0;--text:#101528;--muted:#667085;--accent:#008069;--accent-soft:#e7f5f1}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer} button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #7fd1bd;outline-offset:1px}
+body{font-size:14px;display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+aside{background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700}
+.logo{width:32px;height:32px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center}
+h4{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 8px 8px}
+#views{display:flex;flex-direction:column;gap:2px}
+#views button{text-align:left;border:0;background:none;border-radius:8px;padding:8px 10px}
+#views button:hover{background:var(--bg)}
+#views button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.make{display:flex;flex-direction:column;gap:8px}
+select,input{border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:8px 10px;width:100%}
+.btn,#detail button{border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:8px 13px;font-weight:600}
+.primary,#demo,#detail button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#logout{margin-top:auto}
+main{padding:22px;min-width:0}
+h1{font-size:22px;letter-spacing:-.02em;margin-bottom:16px}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card span{color:var(--muted);font-size:12px}.card b{display:block;font-size:24px;letter-spacing:-.02em;margin-top:2px}
+.card.alert{border-color:#fdb022;background:#fffaeb}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.filters>*{width:auto;flex:1 1 150px}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 250px);min-height:360px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:600;position:sticky;top:0;background:#fafbff}
+tbody tr{cursor:pointer}tbody tr:hover{background:#fafbff}tr.sel,tbody tr.sel:hover{background:var(--accent-soft)}
+td small{display:block;color:var(--muted);font-size:12px}
+.badge{padding:3px 10px;border-radius:99px;background:#f2f4f7;font-size:12px;font-weight:600;white-space:nowrap}
+.resolved{background:#ecfdf3;color:#027a48}.needs_ops{background:#fffaeb;color:#b54708}.opted_out,.closed{background:#fef3f2;color:#b42318}.confirm,.pending_write{background:var(--accent-soft);color:var(--accent)}
+.empty{padding:48px 24px;text-align:center;color:var(--muted)}
+.top{padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff}
+.top h3{font-size:16px}.muted{color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.row select{width:auto}
+.thread{padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:#fafbff}
+.m{align-self:flex-start;max-width:86%;background:#fff;border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:9px 12px;line-height:1.5;white-space:pre-wrap}
+.m.customer{align-self:flex-end;background:#d9fdd3;border-color:#c3ebbc;color:#111b21;border-radius:14px 14px 4px 14px}
+.m.ops{background:var(--accent-soft)}
+.pad{padding:0 16px 14px}
+details{padding:14px 16px;border-top:1px solid var(--line)}summary{cursor:pointer;font-weight:600}
+details ul{margin:10px 0 0 18px;color:var(--muted);line-height:1.7}
+@media(max-width:1100px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){body{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}#views{flex-direction:row;flex-wrap:wrap}main{padding:14px}.panel{overflow:auto}}
 </style>
-<header>
-  <h1>Dellivery NDR Rescue · ops console</h1>
-  <select id="demoReason" aria-label="Demo reason"><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
-  <select id="demoLang" aria-label="Demo language"><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
-  <button id="demo">New test NDR</button>
-  <button id="logout">Sign out</button>
-</header>
-<div id="metrics"></div>
-<div class="filters">
-  <select data-f="status"><option value="">All statuses</option><option>open</option><option>confirm</option><option>pending_write</option><option>resolved</option><option>needs_ops</option><option>closed</option><option>opted_out</option></select>
-  <select data-f="reason"><option value="">All reasons</option><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
-  <select data-f="lang"><option value="">All languages</option><option>en</option><option>hinglish</option><option>hi</option><option>ta</option></select>
-  <input data-f="brand" placeholder="Brand (exact)" aria-label="Brand">
-  <input data-f="q" placeholder="Search AWB" aria-label="Search AWB">
-</div>
+<aside>
+  <div class="brand"><span class="logo" aria-hidden="true">↻</span>NDR Rescue</div>
+  <div><h4>Views</h4><div id="views"><button data-status="" class="on">All conversations</button><button data-status="needs_ops">Needs ops</button><button data-status="open">Waiting for reply</button><button data-status="confirm">Confirming</button><button data-status="pending_write">Saving</button><button data-status="resolved">Resolved</button><button data-status="closed">Closed</button><button data-status="opted_out">Opted out</button></div></div>
+  <div class="make"><h4>Create a test case</h4>
+    <select id="demoReason" aria-label="Failure reason"><option value="CUSTOMER_NOT_REACHABLE">Not reachable</option><option value="ADDRESS_ISSUE">Address issue</option><option value="FUTURE_DELIVERY_REQUESTED">Deliver later</option><option value="CUSTOMER_REFUSED">Refused at door</option><option value="COD_NOT_READY">Cash not ready</option></select>
+    <select id="demoLang" aria-label="Language"><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
+    <button id="demo" class="btn">New test NDR</button>
+  </div>
+  <button id="logout" class="btn">Sign out</button>
+</aside>
 <main>
-  <div class="panel"><table><thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>Status</th><th>Outcome</th></tr></thead><tbody id="rows"></tbody></table></div>
-  <div class="panel" id="detail"><p class="muted">Select a conversation.</p></div>
+  <h1>Ops console</h1>
+  <div id="metrics"></div>
+  <div class="filters">
+    <input type="hidden" data-f="status">
+    <select data-f="reason" aria-label="Reason"><option value="">All reasons</option><option value="CUSTOMER_NOT_REACHABLE">Not reachable</option><option value="ADDRESS_ISSUE">Address issue</option><option value="FUTURE_DELIVERY_REQUESTED">Deliver later</option><option value="CUSTOMER_REFUSED">Refused at door</option><option value="COD_NOT_READY">Cash not ready</option></select>
+    <select data-f="lang" aria-label="Language filter"><option value="">All languages</option><option>en</option><option>hinglish</option><option>hi</option><option>ta</option></select>
+    <input data-f="brand" placeholder="Brand (exact)" aria-label="Brand">
+    <input data-f="q" placeholder="Search AWB" aria-label="Search AWB">
+  </div>
+  <div class="cols">
+    <div class="panel"><table><thead><tr><th>Shipment</th><th>Reason</th><th>Status</th><th>Outcome</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="panel" id="detail"><p class="empty">Select a conversation to see the chat and timeline.</p></div>
+  </div>
 </main>
 <script>
-let selected = null, lastDetail = '';
+let selected = null, lastDetail = '', timelineOpen = true;
+const LABELS = {
+  CUSTOMER_NOT_REACHABLE: 'Not reachable', ADDRESS_ISSUE: 'Address issue', FUTURE_DELIVERY_REQUESTED: 'Deliver later',
+  CUSTOMER_REFUSED: 'Refused at door', COD_NOT_READY: 'Cash not ready',
+  open: 'Waiting for reply', confirm: 'Confirming', pending_write: 'Saving', resolved: 'Resolved', needs_ops: 'Needs ops',
+  closed: 'Closed', opted_out: 'Opted out',
+  reattempt: 'Re-attempt booked', address_update: 'Address updated', prepaid: 'Switched to prepaid', rto: 'Return',
+  opt_out: 'Opted out', close_politely: 'Closed politely', no_reply: 'No reply',
+};
+const label = (code) => LABELS[code] || code || '';
 const $ = (s) => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -66,11 +106,11 @@ async function refresh() {
     ['Contacted', m.contacted], ['Replied', m.replied], ['Resolved', m.resolved], ['Rescued %', m.rescuedPct + '%'],
     ['Needs ops', m.needsOps], ['Calls answered', m.callsAnswered + ' / ' + m.callsPlaced], ['Opted out', m.optedOut],
     ['Median min to resolve', m.medianMinutesToResolve ?? '–'], ['₹ per rescue', m.costPerRescueInr ?? '–'],
-  ].map(([label, value]) => el('div', { className: 'card' }, el('span', { textContent: label }), el('b', { textContent: value }))));
+  ].map(([name, value]) => el('div', { className: 'card' + (name === 'Needs ops' && value > 0 ? ' alert' : '') }, el('span', { textContent: name }), el('b', { textContent: value }))));
   $('#rows').replaceChildren(...list.conversations.map(c => el('tr', { className: c.id === selected ? 'sel' : '', onclick: () => { selected = c.id; lastDetail = ''; refresh(); } },
-    el('td', { textContent: c.awb }), el('td', { textContent: c.brand }), el('td', { textContent: c.reason.replaceAll('_', ' ').toLowerCase() }),
-    el('td', { textContent: c.lang }), el('td', {}, el('span', { className: 'badge ' + c.status, textContent: c.takeover ? 'human' : c.status })),
-    el('td', { textContent: c.outcome || '' }))));
+    el('td', {}, c.awb, el('small', { textContent: c.brand + ' · ' + c.lang })), el('td', { textContent: label(c.reason) }),
+    el('td', {}, el('span', { className: 'badge ' + c.status, textContent: c.takeover ? 'With a human' : label(c.status) })),
+    el('td', { textContent: label(c.outcome) }))));
   if (selected) render(await api('conversations/' + selected));
 }
 function render(c) {
@@ -78,35 +118,53 @@ function render(c) {
   if (signature === lastDetail || document.activeElement?.id === 'say') return;
   lastDetail = signature;
   const post = async (path, body) => { await api(`conversations/${c.id}/${path}`, body); lastDetail = ''; document.activeElement?.blur(); refresh(); };
+  const actions = el('div', { className: 'row' },
+    el('button', { className: 'primary', textContent: c.takeover ? 'Hand back to agent' : 'Take over', onclick: () => post('takeover', { on: !c.takeover }) }),
+    el('button', { textContent: 'Voice call', onclick: () => post('call', {}) }),
+    el('a', { href: c.chat, target: '_blank', textContent: 'Open customer chat' }),
+    el('span', { className: 'muted', textContent: c.call ? 'Call: ' + c.call : '' }));
   const nodes = [
-    el('h3', { textContent: `${c.awb} · ${c.brand}` }),
-    el('p', { className: 'muted', textContent: `${c.customer.name} ${c.customer.phone} · ${c.address.line1 || ''}, ${c.city} ${c.address.pincode || ''} · ₹${c.amount}` }),
-    el('div', { className: 'row' },
-      el('button', { className: 'primary', textContent: c.takeover ? 'Hand back to agent' : 'Take over', onclick: () => post('takeover', { on: !c.takeover }) }),
-      el('button', { textContent: 'Voice call', onclick: () => post('call', {}) }),
-      el('a', { href: c.chat, target: '_blank', textContent: 'Open customer chat' }),
-      el('span', { className: 'muted', textContent: c.call ? 'Call: ' + c.call : '' })),
-    ...c.messages.map(m => el('div', { className: 'm ' + m.from, textContent: m.text })),
+    el('div', { className: 'top' },
+      el('h3', { textContent: `${c.awb} · ${c.brand}` }),
+      el('p', { className: 'muted', textContent: `${c.customer.name} ${c.customer.phone} · ${c.address.line1 || ''}, ${c.city} ${c.address.pincode || ''} · ₹${c.amount}` }),
+      actions),
+    el('div', { className: 'thread' }, ...c.messages.map(m => el('div', { className: 'm ' + m.from, textContent: m.text }))),
   ];
   if (c.takeover) {
     const input = el('input', { id: 'say', placeholder: 'Reply as ops', style: 'flex:1' });
-    const date = el('select', {}, ...c.dates.map(d => el('option', { textContent: d })));
+    const date = el('select', { ariaLabel: 'Date' }, ...c.dates.map(d => el('option', { textContent: d })));
     const slot = el('select', {}, ...['morning', 'afternoon', 'evening'].map(s => el('option', { textContent: s })));
-    nodes.push(
+    nodes.push(el('div', { className: 'pad' },
       el('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) post('message', { text: input.value }); } }, input, el('button', { textContent: 'Send' })),
       el('div', { className: 'row' }, date, slot,
         el('button', { textContent: 'Book re-attempt', onclick: () => post('action', { action: 'reattempt', date: date.value, slot: slot.value }) }),
-        el('button', { textContent: 'Confirm RTO', onclick: () => confirm('Return this parcel?') && post('action', { action: 'rto' }) })));
+        el('button', { textContent: 'Confirm RTO', onclick: () => confirm('Return this parcel?') && post('action', { action: 'rto' }) }))));
   }
-  nodes.push(el('h4', { textContent: 'Timeline' }), el('ul', {}, ...c.timeline.map(t =>
-    el('li', { textContent: `${new Date(t.at).toLocaleTimeString()} · ${t.type.replaceAll('_', ' ')}${t.detail ? ' · ' + t.detail : ''}` }))));
+  nodes.push(el('details', { open: timelineOpen, ontoggle: (e) => { timelineOpen = e.target.open; } },
+    el('summary', { textContent: `Timeline (${c.timeline.length} events)` }),
+    el('ul', {}, ...c.timeline.map(t => el('li', { textContent: `${new Date(t.at).toLocaleTimeString()} · ${t.type.replaceAll('_', ' ')}${t.detail ? ' · ' + t.detail : ''}` })))));
   $('#detail').replaceChildren(...nodes);
 }
 $('#logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/'; };
 $('#demo').onclick = async () => {
-  const made = await api('demo', { reason_code: $('#demoReason').value, language: $('#demoLang').value, customer_name: 'Demo Customer' });
-  selected = made.id; lastDetail = ''; refresh();
+  const button = $('#demo');
+  button.disabled = true;
+  button.textContent = 'Creating…';
+  try {
+    const made = await api('demo', { reason_code: $('#demoReason').value, language: $('#demoLang').value, customer_name: 'Demo Customer' });
+    selected = made.id;
+    lastDetail = '';
+    await refresh();
+  } finally {
+    button.disabled = false;
+    button.textContent = 'New test NDR';
+  }
 };
 document.querySelectorAll('[data-f]').forEach(f => f.oninput = refresh);
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b));
+  $('[data-f=status]').value = b.dataset.status;
+  refresh();
+});
 refresh(); setInterval(refresh, 4000);
 </script>

@@ -8,7 +8,7 @@ import { conversations, load } from './store.js';
 import { createConversation, handleMessage, registerKey, sweep, send, event, withLock, writeToTms, allowedDates, tmsFor, placeCall, updateCall, addressInPlay } from './agent.js';
 import { Tms, unwrapList } from './tms.js';
 import { metrics, summary, detail } from './views.js';
-import { sha, log, newId } from './util.js';
+import { sha, log, newId, todayIST, addDays } from './util.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -60,7 +60,9 @@ route('POST', /^\/api\/eval\/conversations\/([a-f0-9]+)\/messages$/, async ({ bo
 // --- Customer chat (the conversation id is a long random secret) ---
 route('GET', /^\/api\/chat\/([a-f0-9]+)$/, ({ params }) => {
   const c = find(params[0]);
-  return { brand: c.brand, awb: c.awb, lang: c.lang, call: c.call?.status || null, private: addressInPlay(c), messages: c.messages.map((m) => ({ from: m.from, text: m.text, at: m.at })) };
+  return { brand: c.brand, awb: c.awb, lang: c.lang, call: c.call?.status || null, private: addressInPlay(c), status: c.status, reason: c.reason,
+    days: [1, 2].filter((n) => allowedDates().includes(addDays(todayIST(), n))), // for quick replies
+    messages: c.messages.map((m) => ({ from: m.from, text: m.text, at: m.at })) };
 });
 route('POST', /^\/api\/chat\/([a-f0-9]+)$/, async ({ body, params }) => ({ messages: await handleMessage(find(params[0]), requireText(body)) }));
 
