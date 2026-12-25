@@ -1,102 +1,114 @@
 # Dellivery NDR Rescue
 
-A chat agent for failed cash-on-delivery shipments. It reaches the customer in English, Hinglish, Hindi or Tamil, collects a new slot, corrected address, prepaid switch or return, confirms it, and writes it to the transport management system (TMS).
+**Save failed cash-on-delivery shipments over chat, before they turn into returns.**
 
-```
-TMS --webhook / polling--> server --> agent (rules, Gemini fallback) <--> web chat
-                                        |  retries, rate limit, idempotency
-                                        +--> TMS write-back
-                                        +--> ops console (takeover, timeline, metrics)
-```
+When a delivery fails, the agent messages the customer in English, Hinglish, Hindi or Tamil, fixes the problem, confirms it, and writes the result back to the transport management system (TMS).
 
-Node 22, no third-party packages.
+**Live app:** https://dellivery-ndr-rescue-1gw9.onrender.com
 
-**Live app:** REPLACE_WITH_LIVE_URL
+![Sign-in page](docs/images/landing.png)
 
-## Test logins
-| Where | Login |
+## Try it in one minute
+1. Open the [live app](https://dellivery-ndr-rescue-1gw9.onrender.com) and sign in.
+
+   | Username | Password |
+   |---|---|
+   | `ops` | `Sraj1234` |
+
+2. Choose a reason and language, then select **New test NDR**.
+3. Select **Open customer chat**, send `tomorrow evening`, then `yes`. (Deliveries are not made on Sundays, so pick another day if tomorrow is one.)
+4. Return to the console to see the outcome, timeline and metrics.
+
+## Features
+| Area | What it does |
 |---|---|
-| Ops console (`/console`) | user `ops`, password `REPLACE_WITH_DEMO_PASSWORD` |
-| Customer chat | no login; open the link from the console after **New test NDR** |
+| Conversation agent | A different opening for each failure reason; new slot, address fix with pincode check, prepaid switch or return; confirms before writing |
+| Languages | English, Hinglish, Hindi and Tamil; follows the customer's language |
+| TMS integration | Retries with backoff, 30 requests/minute limit, pagination, idempotent write-backs |
+| Ops console | Filters, conversation view, human takeover, per-shipment timeline, metrics |
+| Safety | No refund or discount promises; `STOP` opts out; phone numbers and addresses kept out of logs and LLM prompts |
+| Voice call | If a reminder gets no reply, the chat page rings, speaks and listens |
+
+## Architecture
+```mermaid
+flowchart LR
+  TMS[Dellivery TMS] -- webhook / polling --> S[Server]
+  S --> A[Agent<br/>state machine]
+  C[Customer chat<br/>and voice call] <--> S
+  A --> N[Rules]
+  N -. unclear message, masked .-> G[Gemini]
+  A --> T[TMS client<br/>limit, retry, idempotency]
+  T -- write-back --> TMS
+  O[Ops console] <--> S
+```
+Replies are fixed templates, so the agent cannot invent an offer. Data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Stack:** Node.js 22+, plain HTML and JavaScript, no third-party packages.
+
+## Getting started
+```bash
+git clone <this repository>
+cd <repository folder>
+cp .env.example .env    # Windows PowerShell: copy .env.example .env
+```
+In `.env`, set `TMS_BASE_URL=http://localhost:4000`, `TMS_API_KEY=x` and `OPS_PASSWORD`. Then:
+```bash
+npm run mock            # terminal 1: imitation TMS with random failures
+npm run dev             # terminal 2: app on http://localhost:3000
+```
+
+## Testing
+| Command | Purpose |
+|---|---|
+| `npm test` | 23 unit and end-to-end tests |
+| `node scripts/live-check.js` | Five conversations against the real TMS sandbox, verified by reading each shipment back |
+| `node scripts/eval.js <samples.jsonl> --flaky` | Outcome accuracy on sample conversations |
+
+**Evaluation result:** 300/300 on the pilot samples against the imitation TMS, with 20% errors and 20% lost responses. The rules were tuned on these samples, so this is a regression check and not expected accuracy on new conversations. The pilot pack is not included in this repository.
+
+## Configuration
+All settings are listed in [.env.example](.env.example). Per-brand tone, languages and allowed actions are in [config/brands.json](config/brands.json).
+
+## Test hooks
+Enabled with `EVAL_HOOKS=1`. The supplied TMS key is held in memory only.
+
+| Request | Body |
+|---|---|
+| `POST /api/eval/conversations` | `{"awb", "tms_api_key"}` |
+| `POST /api/eval/conversations/{id}/messages` | `{"text"}` |
+
+## Deployment
+Runs on Render as a Node web service (build `npm install`, start `npm start`, health check `/health`). Set `TMS_API_KEY`, `OPS_PASSWORD`, `GEMINI_API_KEY`, `EVAL_HOOKS=1`, `POLL=1`, `POLL_SECONDS=600` and `POLL_MAX_NEW=2`.
 
 ## Feature status
-| Feature | Status | How it was checked |
+| Requirement | Status | Verification |
 |---|---|---|
-| M1 Discovery note | Done | [docs/discovery.md](docs/discovery.md) |
-| M2 TMS client: retries, rate limit, pagination, idempotency | Done | Automated tests against a flaky mock |
-| M3 Conversation agent, 4 languages, reminder | Done | Tests and 300 samples on the mock |
-| M4 Write-back and timeline | Done | `live-check.js` passed re-attempt, address, prepaid, return and opt-out on the real sandbox |
-| M5 Ops console, takeover, metrics | Done | Browser check on the mock |
-| M6 PII masking, no promises, STOP | Done | Automated tests |
-| G1 Eval harness and cost per rescue | Done | Cost uses an assumed price per chat |
-| G2 Per-brand settings | Basic | Allowed actions and languages; tone changes only the greeting |
-| Voice call (inside the web chat, not a phone call) | Done | Simulated speech recognition; real microphone not tested |
-| Pincode check, Hindi and Tamil script | Done | Tests and samples |
-| Gemini fallback | Built | Not yet exercised with a real key |
+| M1 Discovery note | Complete | [docs/discovery.md](docs/discovery.md) |
+| M2 TMS integration | Complete | Automated tests; real sandbox check |
+| M3 Conversation agent | Complete | Automated tests and 300 samples |
+| M4 Write-back and timeline | Complete | Real sandbox check and live test hooks |
+| M5 Ops console | Complete | Used on the live app |
+| M6 Safety | Complete | Automated tests |
+| G1 Evaluation and cost | Complete | Cost uses an assumed price per chat |
+| G2 Per-brand settings | Basic | Tone changes only the greeting |
+| Bonus: script replies, pincode check | Complete | Tests and samples |
+| Bonus: voice call | Complete | Call and playback tried on the live app |
+| Gemini fallback | Built | Not yet verified with a real key |
 | TMS webhook | Built | Not yet registered with the sandbox |
+
+## Known limitations
+- State is kept in memory and a JSON file. Free hosting loses it on restart; production needs a database.
+- The voice call runs inside the web chat. It is not a phone network call.
+- Voice quality depends on the voices available in the customer's browser.
+- "Rescued" means the TMS accepted a fix, not that the parcel was delivered.
 
 ## AI usage log
 | Date | Tool | Used for |
 |---|---|---|
 | 24 Dec | Claude | Read the pilot pack; wrote the TMS client, agent, rules, UI, tests and docs |
-| 25 Dec | Claude | Voice call, restart protection, live sandbox check, architecture note |
+| 25 Dec | Claude | Voice call, restart protection, live sandbox check, sign-in page, fixes and documentation |
 
-My part: supplied the brief and API docs, ran the tests and the live sandbox checks, and deployed.
+My part: supplied the brief and API docs, ran the tests and sandbox checks, deployed the app, tested it and reported problems.
 
-## Run locally
-```bash
-node scripts/mock-tms.js                      # terminal 1: flaky imitation TMS on :4000
-cp .env.example .env                          # set TMS_BASE_URL=http://localhost:4000 TMS_API_KEY=x POLL=0
-npm run dev                                   # terminal 2
-```
-Open http://localhost:3000/console (user `ops`, password `OPS_PASSWORD`) and press **New test NDR**.
-
-## Check the real sandbox first
-The API docs do not show response shapes, and the mock assumes them. Run:
-```bash
-node scripts/probe.js
-```
-It prints each response's structure with values hidden. Then run real conversations against the sandbox and verify what was written:
-```bash
-node scripts/live-check.js
-```
-
-## Test
-```bash
-npm test
-node scripts/eval.js path/to/sample_conversations.jsonl --flaky
-```
-On the 300 pilot samples against the mock TMS (with 20% errors and 20% lost responses) the outcome accuracy was 300/300. The rules were tuned on these samples, so treat this as a regression check, not as expected accuracy on new conversations. The pilot pack is not included in this repository.
-
-## Deploy (Render)
-1. Push this folder to a public GitHub repository.
-2. In Render, create a Blueprint (or Web Service) from the repository; `render.yaml` holds the settings.
-3. Set `OPS_PASSWORD`, `TMS_API_KEY` and optionally `GEMINI_API_KEY`.
-4. Check `https://<your-app>/health`.
-5. Optional webhook, with the app's URL and `WEBHOOK_SECRET`:
-   ```bash
-   curl -X POST "$TMS/v1/webhooks" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-     -d '{"url":"https://<your-app>/api/webhooks/tms/<WEBHOOK_SECRET>"}'
-   ```
-6. Set `POLL=1` to start conversations for open NDRs automatically.
-
-Free hosting may sleep when idle and may not keep files across restarts. Open `/health` before a demo; use a persistent disk or a database for real use.
-
-## Test hooks (`EVAL_HOOKS=1`)
-- `POST /api/eval/conversations` `{"awb","tms_api_key"}`
-- `POST /api/eval/conversations/{id}/messages` `{"text"}`
-
-The supplied TMS key is held in memory only and never logged or written to disk.
-
-## Other docs
-- [Architecture](ARCHITECTURE.md)
-- [Discovery note](docs/discovery.md)
-- [Walkthrough preparation](docs/walkthrough.md)
-
-## Settings
-See `.env.example`. Brand tone, languages and allowed actions are in `config/brands.json`.
-
-## Bonus features
-- Hindi and Tamil script replies.
-- Pincode serviceability check before any address write.
-- Outbound voice call: if the one reminder gets no reply, the conversation goes to the desk and the customer's chat page rings. It speaks in their language and listens (speech recognition needs a supporting browser such as Chrome). The desk can also ring from the console with **Voice call**. This is a call inside the web chat, not a phone network call, and the page must be open. Addresses are typed, never spoken, so browser speech services do not receive them.
+## Documentation
+[Architecture](ARCHITECTURE.md) · [Discovery note](docs/discovery.md) · [Walkthrough preparation](docs/walkthrough.md)

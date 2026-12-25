@@ -144,9 +144,14 @@ route('POST', /^\/api\/ops\/demo$/, async ({ body }) => {
 route('POST', /^\/api\/webhooks\/tms\/([\w-]+)$/, async ({ body, params }) => {
   if (!config.webhookSecret || !safeEqual(params[0], config.webhookSecret)) throw new HttpError(404, 'not found');
   if (!config.tmsApiKey) throw new HttpError(503, 'TMS_API_KEY not set');
-  const ndr = body.data || body.ndr || body;
-  if (!ndr.awb || !ndr.reason_code) throw new HttpError(400, 'not an NDR event');
-  const { conv, created } = await startOnce(registerKey(config.tmsApiKey), ndr, new Tms(config.tmsApiKey));
+  const tms = new Tms(config.tmsApiKey);
+  let ndr = body.data || body.ndr || body;
+  log('webhook_received', { fields: Object.keys(body) }); // field names only, no customer data
+  if (!ndr.awb) throw new HttpError(400, 'not an NDR event');
+  // An event may carry only the AWB: fetch the full NDR then.
+  if (!ndr.reason_code) ndr = await tms.findNdr(ndr.awb);
+  if (!ndr) throw new HttpError(404, 'no NDR for that awb');
+  const { conv, created } = await startOnce(registerKey(config.tmsApiKey), ndr, tms);
   return { received: true, created, conversation_id: conv?.id || null };
 });
 
