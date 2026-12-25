@@ -103,6 +103,11 @@ export class Tms {
     }
   }
 
+  async shipment(awb, { background = false } = {}) {
+    const body = await this.request('GET', `/v1/shipments/${encodeURIComponent(awb)}`, { background });
+    return body?.data || body;
+  }
+
   write(awb, op, body, idemKey) {
     return this.request('POST', `/v1/shipments/${encodeURIComponent(awb)}/${op}`, { body, idemKey });
   }

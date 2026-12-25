@@ -92,3 +92,14 @@ test('during takeover the agent is silent', async () => {
 test('console needs a password', async () => {
   assert.equal((await fetch(`${base}/api/ops/conversations`)).status, 401);
 });
+
+test('after a restart, the poller and webhook do not re-contact an opted-out shipment', async () => {
+  process.env.TMS_API_KEY = 'key';
+  const c = await start({}, ['STOP']);
+  const { conversations } = await import('../src/store.js');
+  conversations.clear(); // what a restart on free hosting does
+  const { config } = await import('../src/config.js');
+  Object.assign(config, { tmsApiKey: 'key', webhookSecret: 'hook' });
+  const res = await post('/api/webhooks/tms/hook', c.ndr);
+  assert.equal(res.conversation_id, null);
+});

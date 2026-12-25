@@ -9,6 +9,7 @@
     "dev": "node --env-file=.env src/server.js",
     "mock": "node scripts/mock-tms.js",
     "probe": "node scripts/probe.js",
+    "live-check": "node scripts/live-check.js",
     "eval": "node scripts/eval.js",
     "test": "node --test test/*.test.js"
   }

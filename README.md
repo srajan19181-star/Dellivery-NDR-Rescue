@@ -24,7 +24,10 @@ The API docs do not show response shapes, and the mock assumes them. Run:
 ```bash
 node scripts/probe.js
 ```
-It prints each response's structure with values hidden. Compare it with `src/tms.js`.
+It prints each response's structure with values hidden. Then run real conversations against the sandbox and verify what was written:
+```bash
+node scripts/live-check.js
+```
 
 ## Test
 ```bash

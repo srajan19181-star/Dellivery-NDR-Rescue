@@ -31,11 +31,14 @@ const requireText = (body) => {
 };
 
 /** Start a conversation for an NDR, unless this failed attempt already has one. */
-function startOnce(tenant, ndr) {
+async function startOnce(tenant, ndr, tms, { background = false } = {}) {
   const id = ndr.ndr_id || ndr.id || ndr.awb;
-  for (const c of conversations.values()) {
-    if (c.tenant === tenant && c.ndrId === id && c.attemptNo === (ndr.attempt_no || 1)) return { conv: c, created: false };
-  }
+  const existing = () => [...conversations.values()].find((c) => c.tenant === tenant && c.ndrId === id && c.attemptNo === (ndr.attempt_no || 1));
+  if (existing()) return { conv: existing(), created: false };
+  // Our memory is lost on a restart but the TMS remembers: never re-contact these.
+  const shipment = await tms.shipment(ndr.awb, { background });
+  if (shipment?.opted_out || shipment?.next_attempt?.date) return { conv: null, created: false };
+  if (existing()) return { conv: existing(), created: false }; // the webhook and poller can race
   return { conv: createConversation(tenant, ndr), created: true };
 }
 
@@ -132,25 +135,27 @@ route('POST', /^\/api\/ops\/demo$/, async ({ body }) => {
   let ndr = made?.data || made?.ndr || unwrapList(made)[0] || made;
   if (!ndr?.reason_code) ndr = await tms.findNdr(ndr?.awb);
   if (!ndr) throw new HttpError(502, 'sandbox did not return an NDR');
-  const { conv } = startOnce(registerKey(config.tmsApiKey), ndr);
+  const { conv } = await startOnce(registerKey(config.tmsApiKey), ndr, tms);
+  if (!conv) throw new HttpError(409, 'this shipment is opted out or already booked');
   return { id: conv.id, chat: `/chat/${conv.id}` };
 }, { ops: true });
 
 // --- TMS webhook (events can be dropped, so the poller below is the safety net) ---
-route('POST', /^\/api\/webhooks\/tms\/([\w-]+)$/, ({ body, params }) => {
+route('POST', /^\/api\/webhooks\/tms\/([\w-]+)$/, async ({ body, params }) => {
   if (!config.webhookSecret || !safeEqual(params[0], config.webhookSecret)) throw new HttpError(404, 'not found');
   if (!config.tmsApiKey) throw new HttpError(503, 'TMS_API_KEY not set');
   const ndr = body.data || body.ndr || body;
   if (!ndr.awb || !ndr.reason_code) throw new HttpError(400, 'not an NDR event');
-  const { conv, created } = startOnce(registerKey(config.tmsApiKey), ndr);
-  return { received: true, created, conversation_id: conv.id };
+  const { conv, created } = await startOnce(registerKey(config.tmsApiKey), ndr, new Tms(config.tmsApiKey));
+  return { received: true, created, conversation_id: conv?.id || null };
 });
 
 export async function poll() {
   const tenant = registerKey(config.tmsApiKey);
   let started = 0;
-  for await (const ndr of new Tms(config.tmsApiKey).listNdr({ status: 'open' })) {
-    if (startOnce(tenant, ndr).created && ++started >= config.pollMaxNew) break;
+  const tms = new Tms(config.tmsApiKey);
+  for await (const ndr of tms.listNdr({ status: 'open' })) {
+    if ((await startOnce(tenant, ndr, tms, { background: true })).created && ++started >= config.pollMaxNew) break;
   }
   if (started) log('poll', { started });
 }

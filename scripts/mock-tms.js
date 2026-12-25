@@ -46,6 +46,12 @@ export function createMockTms({ failRate = 0, loseRate = 0 } = {}) {
     const pin = url.pathname.match(/^\/v1\/pincodes\/(\d+)$/);
     if (pin) return json(200, { pincode: pin[1], serviceable: pin[1].length === 6 && PINCODE_PREFIXES.includes(pin[1].slice(0, 3)) });
 
+    const one = url.pathname.match(/^\/v1\/shipments\/([^/]+)$/);
+    if (req.method === 'GET' && one) {
+      const done = writes.filter((w) => w.awb === one[1]);
+      return json(200, { awb: one[1], opted_out: done.some((w) => w.op === 'opt-out'), next_attempt: done.find((w) => w.op === 'reattempt')?.body || null });
+    }
+
     const write = url.pathname.match(/^\/v1\/shipments\/([^/]+)\/(reattempt|address|payment-mode|rto|opt-out)$/);
     if (req.method === 'POST' && write) {
       const [, awb, op] = write;
