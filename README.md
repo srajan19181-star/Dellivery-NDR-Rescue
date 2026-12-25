@@ -6,7 +6,7 @@ When a delivery fails, the agent messages the customer in English, Hinglish, Hin
 
 **Live app:** https://dellivery-ndr-rescue-1gw9.onrender.com
 
-![Sign-in page](docs/images/landing.png)
+![Sign-in page](docs/landing.png)
 
 ## Try it in one minute
 1. Open the [live app](https://dellivery-ndr-rescue-1gw9.onrender.com) and sign in.
@@ -93,8 +93,8 @@ Runs on Render as a Node web service (build `npm install`, start `npm start`, he
 | G2 Per-brand settings | Basic | Tone changes only the greeting |
 | Bonus: script replies, pincode check | Complete | Tests and samples |
 | Bonus: voice call | Complete | Call and playback tried on the live app |
-| Gemini fallback | Built | Not yet verified with a real key |
-| TMS webhook | Built | Not yet registered with the sandbox |
+| Gemini fallback | Complete | Verified on the live app  |
+| TMS webhook | Complete | Registered with the sandbox; a new NDR arrived on the live app |
 
 ## Known limitations
 - State is kept in memory and a JSON file. Free hosting loses it on restart; production needs a database.
