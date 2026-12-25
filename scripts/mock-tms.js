@@ -35,6 +35,7 @@ export function createMockTms({ failRate = 0, loseRate = 0 } = {}) {
     };
     if (Math.random() < failRate) return json(500, { error: 'flaky' });
 
+    if (req.method === 'POST' && url.pathname === '/v1/sandbox/tenants') return json(201, { api_key: 'mock-key' });
     if (req.method === 'POST' && url.pathname === '/v1/sandbox/ndr') return json(201, addNdr(body));
     if (req.method === 'GET' && url.pathname === '/v1/ndr') {
       const awb = url.searchParams.get('awb');

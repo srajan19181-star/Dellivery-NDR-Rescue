@@ -10,6 +10,7 @@ const res = await fetch(`${config.tmsBaseUrl}/v1/sandbox/tenants`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'live-check' }),
 });
 const { api_key: key } = await res.json();
+if (!key) throw new Error(`could not create a sandbox tenant (${res.status}); run it again`);
 const tms = new Tms(key);
 const tenant = registerKey(key);
 
