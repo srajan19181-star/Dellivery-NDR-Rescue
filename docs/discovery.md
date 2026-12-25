@@ -3,29 +3,24 @@
 Sources: Ritu Malhotra's client brief, the kick-off call transcript and the 2,000-event pilot pack. Anything marked *(assumption)* still needs confirming.
 
 ## Users
-| User | Need |
-|---|---|
-| Customer (COD, failed delivery) | Fix it in one or two messages, in their own language; be able to stop messages |
-| NDR desk (40 people, Gurugram; lead: Fatima) | See every conversation, step in, not repeat work |
-| Ops head (Ritu) | Lower RTO, proof of rescues, cost per rescue |
-| Courier | A correct, single re-attempt in their app |
-| Brand | No promises made on their behalf |
+- **Customer** (COD, failed delivery): fix it in one or two messages, in their language, and be able to stop messages.
+- **NDR desk** (40 people, lead Fatima): see every conversation and step in.
+- **Ops head** (Ritu): lower RTO, proof of rescues, cost per rescue.
+- **Courier** needs one correct re-attempt; **brands** need no promises made for them.
 
 ## Today's process
-1. Delivery fails and the TMS raises an NDR.
-2. The desk calls from a spreadsheet and reaches about 35%, often after the parcel is already marked for return.
-3. Results are keyed into the TMS by hand. A past vendor's retries double-booked a courier; a past desk discount was billed to Dellivery.
+The TMS raises an NDR; the desk calls from a spreadsheet, reaches about 35% (often after return is already marked) and keys results in by hand. Past vendor retries double-booked a courier.
 
-## What the data says (2,000 events)
-| Reason | Events | Share | Agent's aim |
-|---|---|---|---|
-| Customer not reachable | 757 | 38% | New slot |
-| Address issue | 462 | 23% | Corrected address, pincode checked |
-| Future delivery requested | 270 | 14% | New slot |
-| Customer refused | 266 | 13% | Save if possible; otherwise confirmed RTO |
-| COD not ready | 245 | 12% | Prepaid, or new slot |
+## What the data says (2,000 events, all COD)
+| Reason | Share | Agent's aim |
+|---|---|---|
+| Customer not reachable | 38% | New slot |
+| Address issue | 23% | Corrected address, pincode checked |
+| Future delivery requested | 14% | New slot |
+| Customer refused | 13% | Save if possible, else confirmed RTO |
+| COD not ready | 12% | Prepaid, or new slot |
 
-All events are COD. Preferred language: Hindi 675, unknown 613, English 452, Tamil 260. About half are on attempt 2, so there may be little time left to rescue them.
+Preferred language: Hindi 675, unknown 613, English 452, Tamil 260. About half are on attempt 2.
 
 ## Success metrics
 | Metric | Today | 4-week target | Definition |
@@ -40,15 +35,14 @@ All events are COD. Preferred language: Hindi 675, unknown 613, English 452, Tam
 "Rescued" on the console means a re-attempt, address fix or prepaid switch was accepted by the TMS. It is **not** proof of delivery. Real success needs delivery status fed back from the TMS.
 
 ## Scope
-**In:** NDR intake (webhook plus polling); chat in English, Hinglish, Hindi and Tamil; new slot, address correction, prepaid switch, RTO confirmation; STOP; one reminder; human takeover; timeline and metrics; per-brand tone, languages and allowed actions.
+**In:** webhook and polling intake; chat in English, Hinglish, Hindi and Tamil; new slot, address fix, prepaid, RTO; STOP; one reminder; takeover, timeline, metrics; per-brand settings.
 
-**Out for the pilot:** voice calls; the real WhatsApp Business API (template approval and opt-in take longer than the placement); collecting payment (the TMS sends the link); refunds and discounts; changes to the courier app; role-based logins.
+**Out:** voice calls, the real WhatsApp API, collecting payment (the TMS sends the link), refunds and discounts, courier app changes, role-based logins.
 
 ## Decisions and trade-offs
-- **Rules first, LLM second.** Replies are fixed templates and most messages are read by rules on our server. It is cheap, testable and cannot invent an offer. The cost: unusual phrasing is understood less well and goes to Gemini (if configured) or to the desk.
-- **Confirm before every write.** One extra message prevents wrong reschedules.
-- **One re-attempt per failed delivery.** A customer changing their mind goes to a human.
-- **STOP acts immediately,** even during human takeover.
+- **Rules first, Gemini second; replies are fixed templates.** Cheap, testable, cannot invent an offer. Unusual phrasing is understood less well and may go to the desk.
+- **Confirm before booking, address, payment or return writes.** One extra message prevents wrong reschedules. STOP acts immediately.
+- **One re-attempt per failed delivery.** A change of mind goes to a human.
 
 ## Risks
 | Risk | Mitigation | Remaining gap |
@@ -61,8 +55,5 @@ All events are COD. Preferred language: Hindi 675, unknown 613, English 452, Tam
 | TMS rate limit (30/min) | Shared limiter; polling capped at two thirds | 2,000 events cannot all be handled within 30 minutes on one key; ask for a higher limit |
 | Anyone with the chat link can reply | Long random link | Real WhatsApp ties replies to a phone number |
 
-## Open questions for Dellivery
-1. Who confirms a refusal when "my brother ordered it"?
-2. What are the quiet hours for messaging?
-3. Should an address fix also book a re-attempt automatically? *(Current assumption: no, the customer is asked for a slot.)*
-4. Can the TMS send delivery results back so true rescue rate can be measured?
+## Open questions
+Who decides when "my brother ordered it"? What are the quiet hours? Should an address fix also book a re-attempt *(assumed no; we ask for a slot)*? Can the TMS send delivery results back?
