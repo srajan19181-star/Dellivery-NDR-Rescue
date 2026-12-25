@@ -11,6 +11,38 @@ TMS --webhook / polling--> server --> agent (rules, Gemini fallback) <--> web ch
 
 Node 22, no third-party packages.
 
+**Live app:** REPLACE_WITH_LIVE_URL
+
+## Test logins
+| Where | Login |
+|---|---|
+| Ops console (`/console`) | user `ops`, password `REPLACE_WITH_DEMO_PASSWORD` |
+| Customer chat | no login; open the link from the console after **New test NDR** |
+
+## Feature status
+| Feature | Status | How it was checked |
+|---|---|---|
+| M1 Discovery note | Done | [docs/discovery.md](docs/discovery.md) |
+| M2 TMS client: retries, rate limit, pagination, idempotency | Done | Automated tests against a flaky mock |
+| M3 Conversation agent, 4 languages, reminder | Done | Tests and 300 samples on the mock |
+| M4 Write-back and timeline | Done | `live-check.js` passed re-attempt, address, prepaid, return and opt-out on the real sandbox |
+| M5 Ops console, takeover, metrics | Done | Browser check on the mock |
+| M6 PII masking, no promises, STOP | Done | Automated tests |
+| G1 Eval harness and cost per rescue | Done | Cost uses an assumed price per chat |
+| G2 Per-brand settings | Basic | Allowed actions and languages; tone changes only the greeting |
+| Voice call (inside the web chat, not a phone call) | Done | Simulated speech recognition; real microphone not tested |
+| Pincode check, Hindi and Tamil script | Done | Tests and samples |
+| Gemini fallback | Built | Not yet exercised with a real key |
+| TMS webhook | Built | Not yet registered with the sandbox |
+
+## AI usage log
+| Date | Tool | Used for |
+|---|---|---|
+| 24 Dec | Claude | Read the pilot pack; wrote the TMS client, agent, rules, UI, tests and docs |
+| 25 Dec | Claude | Voice call, restart protection, live sandbox check, architecture note |
+
+My part: supplied the brief and API docs, ran the tests and the live sandbox checks, and deployed.
+
 ## Run locally
 ```bash
 node scripts/mock-tms.js                      # terminal 1: flaky imitation TMS on :4000
@@ -57,6 +89,7 @@ Free hosting may sleep when idle and may not keep files across restarts. Open `/
 The supplied TMS key is held in memory only and never logged or written to disk.
 
 ## Other docs
+- [Architecture](ARCHITECTURE.md)
 - [Discovery note](docs/discovery.md)
 - [Walkthrough preparation](docs/walkthrough.md)
 

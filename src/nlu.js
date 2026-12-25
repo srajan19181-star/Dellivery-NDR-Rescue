@@ -10,7 +10,10 @@ export function detectLanguage(text, previous = 'en') {
   if (/\b(hai|hain|nahi|nahin|karo|kar|bhej|aaj|kal|parso|parson|subah|shaam|dopahar|haan|mein|tha|thi|kya|mera|ghar|pata|chahiye|paas|wapas|pehle|toh|bhaiya|galat|sahi|theek|batao|lunga|mat)\b/i.test(text)) {
     return 'hinglish';
   }
-  // One-word replies such as "STOP", "ok" or a pincode should not switch language.
+  // Short but clearly English replies ("tomorrow evening") must switch too.
+  if (/\b(yes|no|tomorrow|today|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|please|correct|deliver|send|cancel|return|pay|want|address)\b/i.test(text) && /\S\s+\S/.test(text.trim())) return 'en';
+  if (/^\W*(tomorrow|today)\W*$/i.test(text)) return 'en';
+  // Otherwise one-word replies ("STOP", "ok", a pincode) and names of places keep the language.
   return (text.match(/[A-Za-z]{2,}/g) || []).length >= 3 ? 'en' : previous;
 }
 

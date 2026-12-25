@@ -38,3 +38,10 @@ test('address-like text is never sent to the LLM', () => {
   assert.ok(mightContainAddress('the lane behind Shiv mandir in Gandhi Nagar'));
   assert.ok(!mightContainAddress('I will be free once my exam is over'));
 });
+
+test('a short English reply switches the language; a place name does not', () => {
+  assert.equal(detectLanguage('tomorrow evening', 'hi'), 'en');
+  assert.equal(detectLanguage('Yes, correct', 'ta'), 'en');
+  assert.equal(detectLanguage('kal shaam', 'en'), 'hinglish');
+  assert.equal(detectLanguage('Hanuman temple', 'hinglish'), 'hinglish');
+});
