@@ -103,3 +103,11 @@ test('after a restart, the poller and webhook do not re-contact an opted-out shi
   const res = await post('/api/webhooks/tms/hook', c.ndr);
   assert.equal(res.conversation_id, null);
 });
+
+test('sign-in sets a session cookie; a wrong password does not', async () => {
+  assert.equal((await post('/api/login', { user: 'ops', password: 'nope' })).status, 401);
+  const res = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"user":"ops","password":"secret"}' });
+  const session = res.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(`${base}/api/ops/metrics`, { headers: { cookie: session } })).status, 200);
+  assert.equal((await fetch(`${base}/console`, { redirect: 'manual' })).status, 302);
+});

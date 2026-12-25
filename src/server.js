@@ -8,7 +8,7 @@ import { conversations, load } from './store.js';
 import { createConversation, handleMessage, registerKey, sweep, send, event, withLock, writeToTms, allowedDates, tmsFor, placeCall, updateCall, addressInPlay } from './agent.js';
 import { Tms, unwrapList } from './tms.js';
 import { metrics, summary, detail } from './views.js';
-import { sha, log } from './util.js';
+import { sha, log, newId } from './util.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -162,8 +162,29 @@ export async function poll() {
 
 const safeEqual = (a, b) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
 
+const sessions = new Set(); // signed-in browsers (memory only: a restart signs everyone out)
+let failures = [];
+
+const sessionOf = (req) => /(?:^|;\s*)ops=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
+const cookie = (value, maxAge) =>
+  `ops=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${config.publicUrl.startsWith('https') ? '; Secure' : ''}`;
+
+function login(body) {
+  failures = failures.filter((t) => Date.now() - t < 60_000);
+  if (failures.length >= 10) throw new HttpError(429, 'too many tries'); // slows password guessing
+  if (!config.opsPassword || !safeEqual(`${body.user}:${body.password}`, `ops:${config.opsPassword}`)) {
+    failures.push(Date.now());
+    throw new HttpError(401, 'wrong username or password');
+  }
+  const id = newId();
+  sessions.add(id);
+  return id;
+}
+
+/** The console accepts a signed-in cookie; scripts may still use basic auth. */
 function isOps(req) {
   if (!config.opsPassword) return false;
+  if (sessions.has(sessionOf(req))) return true;
   const [, encoded = ''] = (req.headers.authorization || '').split(' ');
   return safeEqual(Buffer.from(encoded, 'base64').toString(), `ops:${config.opsPassword}`);
 }
@@ -198,9 +219,17 @@ export const server = createServer(async (req, res) => {
       if (url.pathname === '/') return reply(200, await page('index.html'), 'text/html');
       if (/^\/chat\/[a-f0-9]+$/.test(url.pathname)) return reply(200, await page('chat.html'), 'text/html');
       if (url.pathname === '/console') {
-        if (!isOps(req)) return reply(401, 'Ops login required (user: ops)', 'text/plain', { 'WWW-Authenticate': 'Basic realm="ops"' });
+        if (!isOps(req)) return reply(302, '', 'text/plain', { Location: '/' });
         return reply(200, await page('console.html'), 'text/html');
       }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/login') {
+      const id = login(await readJson(req));
+      return reply(200, { ok: true }, 'application/json', { 'Set-Cookie': cookie(id, 86400) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/logout') {
+      sessions.delete(sessionOf(req));
+      return reply(200, { ok: true }, 'application/json', { 'Set-Cookie': cookie('', 0) });
     }
     for (const r of routes) {
       const match = r.method === req.method && url.pathname.match(r.pattern);

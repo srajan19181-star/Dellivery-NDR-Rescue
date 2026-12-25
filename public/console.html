@@ -30,6 +30,7 @@
   <select id="demoReason" aria-label="Demo reason"><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
   <select id="demoLang" aria-label="Demo language"><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
   <button id="demo">New test NDR</button>
+  <button id="logout">Sign out</button>
 </header>
 <div id="metrics"></div>
 <div class="filters">
@@ -52,6 +53,7 @@ function el(tag, props = {}, ...kids) {
 }
 async function api(path, body) {
   const res = await fetch('/api/ops/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (res.status === 401) location.href = '/';
   const data = await res.json();
   if (!res.ok) { alert(data.error); throw new Error(data.error); }
   return data;
@@ -100,6 +102,7 @@ function render(c) {
     el('li', { textContent: `${new Date(t.at).toLocaleTimeString()} · ${t.type.replaceAll('_', ' ')}${t.detail ? ' · ' + t.detail : ''}` }))));
   $('#detail').replaceChildren(...nodes);
 }
+$('#logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/'; };
 $('#demo').onclick = async () => {
   const made = await api('demo', { reason_code: $('#demoReason').value, language: $('#demoLang').value, customer_name: 'Demo Customer' });
   selected = made.id; lastDetail = ''; refresh();
