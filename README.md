@@ -60,7 +60,7 @@ npm run dev             # terminal 2: app on http://localhost:3000
 ## Testing
 | Command | Purpose |
 |---|---|
-| `npm test` | 23 unit and end-to-end tests |
+| `npm test` | 27 unit and end-to-end tests |
 | `node scripts/live-check.js` | Five conversations against the real TMS sandbox, verified by reading each shipment back |
 | `node scripts/eval.js <samples.jsonl> --flaky` | Outcome accuracy on sample conversations |
 
@@ -107,6 +107,7 @@ Runs on Render as a Node web service (build `npm install`, start `npm start`, he
 |---|---|---|
 | 24 Dec | Claude | Read the pilot pack; wrote the TMS client, agent, rules, UI, tests and docs |
 | 25 Dec | Claude | Voice call, restart protection, live sandbox check, sign-in page, fixes and documentation |
+| 26 Dec | Claude | Bug fixes for ruled-out days, weekday names, stop requests and TMS errors; test NDR fallback; submission checks |
 
 My part: supplied the brief and API docs, ran the tests and sandbox checks, deployed the app, tested it and reported problems.
 
