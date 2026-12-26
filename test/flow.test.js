@@ -111,3 +111,22 @@ test('sign-in sets a session cookie; a wrong password does not', async () => {
   assert.equal((await fetch(`${base}/api/ops/metrics`, { headers: { cookie: session } })).status, 200);
   assert.equal((await fetch(`${base}/console`, { redirect: 'manual' })).status, 302);
 });
+
+test('when the sandbox cannot create a test case, an unused open one is opened', async () => {
+  const { config } = await import('../src/config.js');
+  config.tmsApiKey = 'key';
+  mock.faults.create = true;
+  const waiting = mock.addNdr({ reason_code: 'COD_NOT_READY' });
+  const res = await fetch(`${base}/api/ops/demo`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from('ops:secret').toString('base64')}` },
+    body: JSON.stringify({ reason_code: 'COD_NOT_READY', language: 'hi' }),
+  });
+  const made = await res.json();
+  mock.faults.create = false;
+  assert.equal(made.fallback, true);
+  const { conversations } = await import('../src/store.js');
+  const conv = conversations.get(made.id);
+  assert.equal(conv.reason, waiting.reason_code);
+  assert.equal(conv.lang, 'hi');
+});

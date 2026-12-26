@@ -155,6 +155,7 @@ $('#demo').onclick = async () => {
     selected = made.id;
     lastDetail = '';
     await refresh();
+    if (made.fallback) alert('The sandbox could not create a new test case, so an existing open shipment was used. Its reason may differ from your choice.');
   } finally {
     button.disabled = false;
     button.textContent = 'New test NDR';

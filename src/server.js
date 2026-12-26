@@ -125,21 +125,50 @@ route('POST', /^\/api\/ops\/conversations\/([a-f0-9]+)\/action$/, ({ body, param
   });
 }, { ops: true });
 
+/** Open NDRs with no conversation yet, matching reason first. Reads three pages at most (rate limit). */
+async function unusedNdrs(tms, reason) {
+  const seen = new Set([...conversations.values()].map((c) => c.awb));
+  const found = [];
+  let read = 0;
+  for await (const item of tms.listNdr({ status: 'open', perPage: 50, background: false })) {
+    if (!seen.has(item.awb)) found.push(item);
+    if (++read >= 150 || found.filter((n) => n.reason_code === reason).length >= 5) break;
+  }
+  return found.sort((a, b) => (b.reason_code === reason) - (a.reason_code === reason));
+}
+
 // Creates a fresh NDR in the sandbox and starts chatting: handy for demos.
+// If the sandbox cannot create one, an existing open NDR is used and the console says so.
 route('POST', /^\/api\/ops\/demo$/, async ({ body }) => {
   if (!config.tmsApiKey) throw new HttpError(400, 'set TMS_API_KEY to use the demo button');
   const tms = new Tms(config.tmsApiKey);
-  const made = await tms.createTestNdr({
-    reason_code: body.reason_code || 'CUSTOMER_NOT_REACHABLE',
-    language: body.language || 'en',
-    customer_name: body.customer_name || 'Demo Customer',
-  });
-  let ndr = made?.data || made?.ndr || unwrapList(made)[0] || made;
-  if (!ndr?.reason_code) ndr = await tms.findNdr(ndr?.awb);
-  if (!ndr) throw new HttpError(502, 'sandbox did not return an NDR');
-  const { conv } = await startOnce(registerKey(config.tmsApiKey), ndr, tms);
-  if (!conv) throw new HttpError(409, 'this shipment is opted out or already booked');
-  return { id: conv.id, chat: `/chat/${conv.id}` };
+  const tenant = registerKey(config.tmsApiKey);
+  const reason = body.reason_code || 'CUSTOMER_NOT_REACHABLE';
+  const language = body.language || 'en';
+  let candidates;
+  let fallback = false;
+  try {
+    // Few attempts here, so the person is not left waiting when this endpoint is down.
+    const made = await new Tms(config.tmsApiKey, { maxAttempts: 3 }).createTestNdr({
+      reason_code: reason, language, customer_name: body.customer_name || 'Demo Customer',
+    });
+    let ndr = made?.data || made?.ndr || unwrapList(made)[0] || made;
+    if (!ndr?.reason_code && ndr?.awb) ndr = await tms.findNdr(ndr.awb);
+    if (!ndr) throw new HttpError(502, 'sandbox did not return an NDR');
+    candidates = [ndr];
+  } catch (err) {
+    if (err.name !== 'TmsError') throw err;
+    log('demo_fallback', { error: err.message });
+    fallback = true;
+    candidates = (await unusedNdrs(tms, reason))
+      .map((n) => ({ ...n, customer: { ...n.customer, preferred_language: language } }));
+    if (!candidates.length) throw new HttpError(502, 'The sandbox cannot create a test case and has no unused open one.');
+  }
+  for (const ndr of candidates.slice(0, 5)) {
+    const { conv } = await startOnce(tenant, ndr, tms);
+    if (conv) return { id: conv.id, chat: `/chat/${conv.id}`, fallback };
+  }
+  throw new HttpError(409, 'this shipment is opted out or already booked');
 }, { ops: true });
 
 // --- TMS webhook (events can be dropped, so the poller below is the safety net) ---

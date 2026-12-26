@@ -11,6 +11,8 @@ export function createMockTms({ failRate = 0, loseRate = 0 } = {}) {
   const writes = []; // every write that was actually applied
   const seenKeys = new Map();
 
+  const faults = { create: false }; // tests switch this on
+
   function addNdr({ reason_code = 'CUSTOMER_NOT_REACHABLE', language = null, customer_name = 'Test User', city = 'Bengaluru' } = {}) {
     const id = randomBytes(5).toString('hex').toUpperCase();
     const ndr = {
@@ -36,7 +38,7 @@ export function createMockTms({ failRate = 0, loseRate = 0 } = {}) {
     if (Math.random() < failRate) return json(500, { error: 'flaky' });
 
     if (req.method === 'POST' && url.pathname === '/v1/sandbox/tenants') return json(201, { api_key: 'mock-key' });
-    if (req.method === 'POST' && url.pathname === '/v1/sandbox/ndr') return json(201, addNdr(body));
+    if (req.method === 'POST' && url.pathname === '/v1/sandbox/ndr') return faults.create ? json(500, { error: 'down' }) : json(201, addNdr(body));
     if (req.method === 'GET' && url.pathname === '/v1/ndr') {
       const awb = url.searchParams.get('awb');
       const all = [...ndrs.values()].filter((n) => !awb || n.awb === awb);
@@ -68,7 +70,7 @@ export function createMockTms({ failRate = 0, loseRate = 0 } = {}) {
     return json(404, { error: 'not found' });
   });
 
-  return { server, ndrs, writes, addNdr };
+  return { server, ndrs, writes, addNdr, faults };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
