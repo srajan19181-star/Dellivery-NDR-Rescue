@@ -20,6 +20,8 @@ export function detectLanguage(text, previous = 'en') {
 const OPT_OUT = [
   /^\W*(स्टॉप|ஸ்டாப்)[\s.।!]*$/, // "stop" as Hindi or Tamil speech recognition writes it
   /^\W*(stop|unsubscribe|opt\s*-?out)\W*$/i,
+  /^\W*(please\s+|pls\s+|plz\s+)?stop(\s+(it|this|now|please|pls))?\W*$/i,
+  /^[\s.।!]*(बंद करो|band karo)[\s.।!]*$/i,
   /\bstop\b.{0,20}\b(messag|text|send|contact|bhej|msg)/i,
   /\b(do not|don'?t)\s+(message|msg|text|contact|whatsapp)\b/i,
   /\b(message|msg)(es)?\s+(mat|band)\b/i,
@@ -85,11 +87,25 @@ const DAYS = [
   [1, [/\b(tomorrow|tmrw|tmr|tomm?orow|kal)\b/i, /कल/, /நாளை/]],
   [0, [/\b(today|aaj|tonight)\b/i, /आज/, /இன்று|இன்னைக்கு/]],
 ];
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
-// "parso nahi, kal" must book tomorrow: drop days the customer is ruling out.
-const DAY_WORD = '(day after tomorrow|tomorrow|today|kal|parso|aaj)';
-const RULED_OUT = [new RegExp(`\\bnot\\s+${DAY_WORD}\\b`, 'gi'), new RegExp(`\\b${DAY_WORD}\\s+(nahi|nahin)\\b`, 'gi'), /(कल|परसों|आज)\s+नहीं/g];
+// Sunday first, matching weekday(). English, Hinglish, Hindi and Tamil names.
+const WEEKDAY_WORDS = [
+  'sunday|ravivaa?r|itwaa?r|रविवार|इतवार|ஞாயிறு|ஞாயிற்று',
+  'monday|so[mn]vaa?r|somwaa?r|सोमवार|திங்கள்',
+  'tuesday|mangal ?vaa?r|mangalwaa?r|मंगलवार|செவ்வாய்',
+  'wednesday|budh ?vaa?r|budhwaa?r|बुधवार|புதன்',
+  'thursday|guru ?vaa?r|guruwaa?r|gurwaa?r|गुरुवार|बृहस्पतिवार|வியாழ',
+  'friday|shukra ?vaa?r|shukrawaa?r|शुक्रवार|வெள்ளி',
+  'saturday|shani ?vaa?r|shaniwaa?r|शनिवार|சனிக்கிழமை',
+];
+
+// Days the customer is ruling out are removed before looking for the day they want.
+const ANY_DAY = `(?:day after tomorrow|tomorrow|today|kal|parso|aaj|${WEEKDAY_WORDS.join('|')})`;
+const RULED_OUT = [
+  new RegExp(`\\b(?:not|except|can'?t|cannot)\\s+(?:on\\s+)?${ANY_DAY}`, 'gi'),
+  new RegExp(`${ANY_DAY}\\s+(?:ko\\s+)?(?:(?:main\\s+)?ghar\\s+(?:pe|par)\\s+)?(?:koi\\s+)?(?:nahi|nahin|mat|नहीं|मत)(?![a-z])`, 'gi'),
+  new RegExp(`\\bkoi\\s+(?:nahi|nahin)\\s+(?:hoga|rahega)\\s+${ANY_DAY}`, 'gi'),
+];
 
 export function parseSlot(input) {
   const text = RULED_OUT.reduce((t, p) => t.replace(p, ' '), input);
@@ -100,7 +116,9 @@ export function parseSlot(input) {
   if (offset) date = addDays(todayIST(), offset[0]);
   const inDays = text.match(/\b(?:in|after)\s+(\d)\s+days?\b|\b(\d)\s+din\b/i);
   if (inDays) date = addDays(todayIST(), Number(inDays[1] || inDays[2]));
-  const named = WEEKDAYS.findIndex((w) => new RegExp(`\\b${w}\\b`, 'i').test(text));
+  // If several weekdays remain, take the one the customer mentioned first.
+  const found = WEEKDAY_WORDS.map((words, day) => ({ day, at: text.search(new RegExp(words, 'i')) })).filter((w) => w.at >= 0);
+  const named = found.sort((a, b) => a.at - b.at)[0]?.day ?? -1;
   if (!date && named >= 0) date = addDays(todayIST(), (named - weekday(todayIST()) + 7) % 7);
   // "23rd", "23 Dec": pick the next date with that day of the month.
   const onDay = text.match(/\b([0-3]?\d)\s*(st|nd|rd|th|dec|jan|tarikh|तारीख)(?![a-z])/i);

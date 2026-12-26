@@ -45,3 +45,17 @@ test('a short English reply switches the language; a place name does not', () =>
   assert.equal(detectLanguage('kal shaam', 'en'), 'hinglish');
   assert.equal(detectLanguage('Hanuman temple', 'hinglish'), 'hinglish');
 });
+
+test('a ruled-out day is never booked, and weekday names work in every language', () => {
+  const date = (t) => parseSlot(t).date; // FAKE_TODAY is Monday 21 December
+  assert.equal(date('not Tuesday, Wednesday evening'), '2026-12-23');
+  assert.equal(date('mujhe kal mat bhejo'), null);
+  assert.equal(date('ghar pe koi nahi hoga kal'), null);
+  assert.equal(date('main ghar pe nahi tha, kal dopahar theek hai'), '2026-12-22');
+  for (const t of ['budhvar shaam', 'बुधवार सुबह', 'புதன் காலை']) assert.equal(date(t), '2026-12-23', t);
+});
+
+test('short stop requests opt out', () => {
+  for (const t of ['please stop', 'stop it', 'बंद करो']) assert.equal(understand(t).intent, 'opt_out', t);
+  assert.equal(understand('stop wasting my time, idiot').intent, 'abuse');
+});
