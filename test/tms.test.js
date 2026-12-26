@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { setup } from './helpers.js';
 
 const mock = await setup();
-const { Tms, idempotencyKey } = await import('../src/tms.js');
+const { Tms, TmsError, idempotencyKey } = await import('../src/tms.js');
 
 test('a lost response does not double-book', async () => {
   const lossy = await setup({ loseRate: 1 }); // every first reply is dropped
@@ -44,4 +44,8 @@ test('pagination walks every page', async () => {
 test('a single NDR with product "items" is not mistaken for a list', async () => {
   const { unwrapList } = await import('../src/tms.js');
   assert.deepEqual(unwrapList({ awb: 'A1', items: [{ name: 'Kurta' }] }).map((n) => n.awb), ['A1']);
+});
+
+test('a TMS failure is named, so the server can report it as one', () => {
+  assert.equal(new TmsError('TMS 500', 500).name, 'TmsError');
 });

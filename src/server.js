@@ -249,7 +249,9 @@ export const server = createServer(async (req, res) => {
   } catch (err) {
     const status = err instanceof HttpError ? err.status : err.name === 'TmsError' ? 502 : 500;
     if (status >= 500) log('request_failed', { path: req.url.split('?')[0].replace(/webhooks\/.*/, 'webhooks'), error: err.message });
-    reply(status, { error: status === 500 ? 'internal error' : err.message });
+    const message = err.name === 'TmsError' ? `The delivery system (TMS) is not responding (${err.message}). Please try again in a few minutes.`
+      : status === 500 ? 'internal error' : err.message;
+    reply(status, { error: message });
   }
 });
 

@@ -5,6 +5,7 @@ import { sha, sleep, log } from './util.js';
 export class TmsError extends Error {
   constructor(message, status, body) {
     super(message);
+    this.name = 'TmsError';
     this.status = status; // undefined = we never got a usable answer
     this.body = body;
   }
